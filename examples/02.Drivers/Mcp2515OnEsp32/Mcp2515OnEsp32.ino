@@ -41,7 +41,7 @@ constexpr uint32_t PAUSE = 5000; // ms
 constexpr bool DEBUG = true;
 
 Mcp2515Driver can(MCP2515_CS, MCP2515_INT, MCP2515_QUARTZ);
-TrackController ctrl(can, 0, DEBUG); // hash 0 = generated
+TrackController ctrl(can, 0, DEBUG); // hash 0 = computed from the UID
 
 void setup()
 {

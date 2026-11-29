@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.15.0 — 2026-11-29
+
+### Added
+- Device UID on the CAN bus (`DeviceUid.h`, `TrackController::getUid()`, `setUid()`, `getUidSource()`, `setUidStorage()`). Order: UID given by the sketch, else the stored UID, else a new one made once and stored. ESP32: 0x52 followed by the last 3 bytes of the MAC address, in Preferences (`railuino` / `uid`). AVR: 0x52 followed by 24 bits made from the serial number of the chip (signature row, bytes 0x0E..0x17), or, when it has none, from noise (unconnected analog input `RAILUINO_UID_ANALOG_PIN`, timing, build date and time), in the last 8 bytes of the EEPROM (`RAILUINO_UID_EEPROM_ADDRESS`). A made UID is never in the Loc-ID range (0..0xFFFF), never 0 or 0xFFFFFFFF. Explained in `extras/UID_et_hash.md`.
+- Answer to the pings of the other devices: UID, library version and device type (`Marklin::Device::Railuino` = 0x5200, not a Märklin value; `setDeviceType()`, `setAnswerPing(false)`). Two Railuino on the same bus now see each other's hash.
+- `getHashChanges()`: number of hash changes after a collision. New constants `Cmd::StatusData`, `Cmd::ConfigDataStream`, `Device::LinkS88`.
+
+### Changed
+- With hash 0, the hash is computed from the UID with the formula of the Märklin devices (16 high bits XOR 16 low bits, bits 7..9 = 0b110), checked against the ping answers of a Link S88 and an S88 gateway. Before, it was random: on Uno and Mega `random()` was never seeded, so every board took the same hash.
+- The hash is checked on every received frame, not only at start (cs2CAN-Protokoll-2_0.pdf, 1.2.4): a frame of another device with our hash makes it change (the UID stays). Streams are left out: config data stream 0x21 (hash of the receiver), status data 0x1D and bootloader 0x1B (packet numbers). A hash given by the sketch is kept and not checked at start, as before, but is changed on a collision too.
+- `generateHash()` starts from the hash of the UID and checks it by a ping, instead of a random hash.
+- `RAILUINO_VERSION_*` in `Railuino.h` said 0.14.1 in release 0.14.2; now 0.15.0, as `library.properties` and `library.json`.
+
 ## 0.14.2 — 2026-11-20
 
 ### Fixed

@@ -26,6 +26,7 @@
 #include "Config.h"
 #include "CanDriver.h"
 #include "MarklinProtocol.h"
+#include "DeviceUid.h"
 
 class MfxRegistry;
 
@@ -64,9 +65,38 @@ private:
   /**
    * Stores the hash of our controller. This must not conflict with
    * hashes of other devices in the setup (most likely the MS2 and
-   * the connector box).
+   * the connector box). Computed from the UID when the sketch gives
+   * none (0), and changed when another device uses it.
    */
   uint16_t mHash;
+
+  /**
+   * UID of our controller on the CAN bus (see DeviceUid.h), set by
+   * begin(), and where it comes from.
+   */
+  uint32_t mUid;
+  DeviceUid::Source mUidSource;
+
+  /**
+   * The hash was computed from the UID (true), or given by the sketch.
+   */
+  bool mHashFromUid;
+
+  /**
+   * Whether a UID made by begin() is stored (EEPROM / Preferences).
+   */
+  bool mUidStorage;
+
+  /**
+   * Answer the pings of the other devices (UID, version, device type).
+   */
+  bool mAnswerPing;
+  uint16_t mDeviceType;
+
+  /**
+   * Number of times the hash was changed because another device used it.
+   */
+  uint8_t mHashChanges;
   /**
    * Where traces go (all messages in debug mode, and errors). nullptr:
    * no output. Set to &Serial when debug is true, or with setLog().
@@ -128,6 +158,10 @@ private:
 
   void logFrame(const char *direction, const CanFrame &frame);
   void dispatch(const TrackMessage &message);
+  void setupUid();
+  void checkHashCollision(const TrackMessage &message);
+  void changeHash(uint8_t command);
+  void answerPing();
 
 public:
   /**
@@ -205,6 +239,47 @@ public:
    * Queries the hash used by the TrackController.
    */
   uint16_t getHash() const;
+
+  /**
+   * UID of the controller on the CAN bus (see DeviceUid.h and
+   * extras/UID_et_hash.md). Without setUid(), begin() reads the stored
+   * UID, or makes one (MAC address on ESP32, serial number of the chip
+   * or noise on AVR) and stores it. 0 before begin().
+   */
+  uint32_t getUid() const { return mUid; }
+  DeviceUid::Source getUidSource() const { return mUidSource; }
+
+  /**
+   * Gives the UID, for instance to replace a board and keep the UID of
+   * the old one. Call before begin(); after begin(), the hash is computed
+   * again (if the sketch gave none). store = true also stores it, so
+   * that the next starts use it without setUid(). Returns false if the
+   * UID cannot be used (0x0000 0000 to 0x0000 FFFF, or 0xFFFF FFFF).
+   */
+  bool setUid(uint32_t uid, bool store = false);
+
+  /**
+   * false: a UID made by begin() is not stored (EEPROM used by the
+   * sketch, for instance). It is then made again at every start, the
+   * same on ESP32 and on an AVR with a serial number. Default true.
+   */
+  void setUidStorage(bool on) { mUidStorage = on; }
+
+  /**
+   * Answer the pings of the other devices (MS2, CS2, another Railuino):
+   * UID, library version and device type (Device::Railuino by default).
+   * Without it, two Railuino on the same bus cannot see each other's
+   * hash. Default true.
+   */
+  void setAnswerPing(bool on) { mAnswerPing = on; }
+  void setDeviceType(uint16_t type) { mDeviceType = type; }
+  uint16_t getDeviceType() const { return mDeviceType; }
+
+  /**
+   * Number of times the hash was changed because another device sent a
+   * message with it (cs2CAN-Protokoll-2_0.pdf, 1.2.4).
+   */
+  uint8_t getHashChanges() const { return mHashChanges; }
 
   /**
    * Reflects whether the TrackController is in debug mode,
@@ -300,8 +375,11 @@ public:
   bool begin();
 
   /**
-   * Generates a new hash and makes sure it does not conflict
-   * with those of other devices in the setup.
+   * Sets the hash from the UID and makes sure it does not conflict with
+   * those of other devices: sends a ping and listens to the answers
+   * (mTimeout). If another device uses it, a new hash is chosen and
+   * checked again. Called by begin() when the sketch gives no hash.
+   * Afterwards, every received message is checked too (receiveMessage()).
    */
   void generateHash();
 

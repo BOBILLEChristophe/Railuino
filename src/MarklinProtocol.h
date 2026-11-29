@@ -49,6 +49,8 @@ namespace Marklin
     constexpr uint8_t S88Event = 0x11;    ///< feedback event (S88 Link...)
     constexpr uint8_t Ping = 0x18;        ///< ping: every device answers
     constexpr uint8_t Bootloader = 0x1B;  ///< bootloader (Gleisbox wake-up)
+    constexpr uint8_t StatusData = 0x1D;  ///< device description, packet number in the hash
+    constexpr uint8_t ConfigDataStream = 0x21; ///< config data stream, hash of the receiver or packet number
   }
 
   /**
@@ -109,6 +111,11 @@ namespace Marklin
   {
     constexpr uint16_t Gleisbox = 0x0010;       ///< Gleisbox 60112 / 60113
     constexpr uint16_t GleisboxNew = 0x0011;    ///< seen with firmware 1.47
+    constexpr uint16_t LinkS88 = 0x0040;        ///< Link S88 60883, S88 gateway
+    /// Railuino ('R', 0). Not a Märklin value: Märklin defines only a few
+    /// types (0x0000, 0x0010, 0x0020, 0x0030, 0xFFE0, 0xFFFF).
+    /// TrackController::setDeviceType() changes it.
+    constexpr uint16_t Railuino = 0x5200;
   }
 
   /**

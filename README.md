@@ -58,7 +58,7 @@ Pour un autre contrôleur CAN, dérivez la classe `CanDriver` (`src/CanDriver.h`
 **PlatformIO** : dans le `platformio.ini` de votre projet
 
 ```ini
-lib_deps = bobillechristophe/Railuino@^0.14.1
+lib_deps = bobillechristophe/Railuino@^0.15.0
 ```
 
 Les dépendances (ACAN_ESP32 ou ACAN2515) sont installées automatiquement. Pour suivre la version en cours de développement : `lib_deps = https://github.com/BOBILLEChristophe/Railuino.git`.
@@ -109,6 +109,16 @@ Chaque commande renvoie `true` quand la centrale a répondu. La loco ne roule qu
 Pour recevoir les messages des autres appareils (MS2, rétrosignalisation…), enregistrez une fonction avec `ctrl.onMessage(...)` et appelez `ctrl.poll()` dans `loop()` : voir l'exemple `Monitor`. Les constantes du protocole sont dans `MarklinProtocol.h` (`Marklin::Cmd::Speed`, `Marklin::Direction::Toggle`…).
 
 Le constructeur prend toujours le hash en premier : `TrackController(hash, debug = false, timeout_ms = 1000, loopback = false)`. Pour changer seulement le délai d'attente : `ctrl.setTimeout(500)`.
+
+## UID et hash
+
+Depuis la version 0.15, Railuino a une **UID** sur le bus CAN, comme les appareils Märklin. Elle est fabriquée au premier démarrage, puis enregistrée :
+- sur ESP32, à partir de l'adresse MAC, et enregistrée en Preferences ;
+- sur Uno et Mega, à partir du numéro de série de la puce ou, à défaut, de sources de hasard, et enregistrée dans les 8 derniers octets de l'EEPROM.
+
+Avec un hash `0` (cas des exemples), le hash des trames est calculé à partir de cette UID avec la formule Märklin. Il est vérifié au démarrage, puis à chaque trame reçue, et changé si un autre appareil l'utilise. Railuino répond aussi au ping.
+
+`ctrl.setUid(...)` permet d'imposer une UID, par exemple pour remplacer une carte sans changer d'UID. Tout est expliqué dans [extras/UID_et_hash.md](extras/UID_et_hash.md).
 
 ## Locomotives MFX
 
@@ -177,8 +187,9 @@ Copyright (C) 2012 Joerg Pleumann, (C) 2024 – 2026 Christophe Bobille, (C) 202
 
 Arduino / PlatformIO library to control a Märklin layout through its CAN bus (Gleisbox, MS2, CS2) from an **ESP32** or an **Arduino Uno / Mega with an MCP2515**. Rewrite of Joerg Pleumann's Railuino 0.9.
 
-- Install with PlatformIO: `lib_deps = bobillechristophe/Railuino@^0.14.1`, or, in the Arduino IDE, *Tools → Manage Libraries*, search for **Railuino** and install it with its dependencies.
+- Install with PlatformIO: `lib_deps = bobillechristophe/Railuino@^0.15.0`, or, in the Arduino IDE, *Tools → Manage Libraries*, search for **Railuino** and install it with its dependencies.
 - Include `<Railuino.h>` only. Incoming messages (MS2, feedback): `onMessage()` + `poll()`, see the `Monitor` example; text commands: `CommandParser`; protocol constants: `MarklinProtocol.h`. The constructor always takes the hash first: `TrackController(hash, debug = false, timeout_ms = 1000, loopback = false)`.
+- UID and hash (0.15): the controller has a device UID on the CAN bus, made once (ESP32: MAC address; AVR: chip serial number, or noise) and stored (Preferences / last 8 bytes of EEPROM); `setUid()` gives one. With hash `0`, the hash is computed from the UID as Märklin devices do, checked at start and on every received frame, and changed on a collision; pings are answered. See [extras/UID_et_hash.md](extras/UID_et_hash.md) (French).
 - MFX: `MfxRegistry` keeps UID -> Loc-ID; observer mode with an MS2 (learns its Bind messages), master mode without (Discovery, Bind, Verify). See `examples/03.Mfx`.
 - CAN drivers: `Esp32TwaiDriver` (ESP32 default) and `Mcp2515Driver` (AVR default, also on ESP32). Pass one to `TrackController(can, hash)` to choose; derive `CanDriver` for another controller. ESP32 pins go to `begin(rx, tx)`.
 - **MCP2515 modules: check the quartz.** Most cheap modules have an 8 MHz quartz; the default is 16 MHz. Declare the driver: `Mcp2515Driver can(10, 2, 8000000UL); TrackController ctrl(can, 0xDF24);` (the examples have an `MCP2515_QUARTZ` constant). A `#define RAILUINO_MCP2515_QUARTZ` in the sketch has no effect; `-D RAILUINO_MCP2515_QUARTZ=...` build flags work with PlatformIO.

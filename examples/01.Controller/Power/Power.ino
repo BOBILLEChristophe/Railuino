@@ -44,9 +44,9 @@ constexpr uint32_t PAUSE = 5000; // ms
 constexpr bool DEBUG = true;
 
 #if defined(ARDUINO_ARCH_AVR)
-TrackController ctrl(can, 0, DEBUG); // hash 0 = generated
+TrackController ctrl(can, 0, DEBUG); // hash 0 = computed from the UID
 #else
-TrackController ctrl(0, DEBUG); // hash 0 = generated
+TrackController ctrl(0, DEBUG); // hash 0 = computed from the UID
 #endif
 
 void setup()
