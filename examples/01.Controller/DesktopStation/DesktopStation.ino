@@ -70,9 +70,9 @@ constexpr uint8_t LINE_CAPACITY = 128;
 constexpr uint8_t MAX_ARGS = 8;
 
 #if defined(ARDUINO_ARCH_AVR)
-TrackController ctrl(can, 0, false, EXCHANGE_TIMEOUT_MS); // hash 0 = generated
+TrackController ctrl(can, 0, false, EXCHANGE_TIMEOUT_MS); // hash 0 = computed from the UID
 #else
-TrackController ctrl(0, false, EXCHANGE_TIMEOUT_MS); // hash 0 = generated
+TrackController ctrl(0, false, EXCHANGE_TIMEOUT_MS); // hash 0 = computed from the UID
 #endif
 #if S88_ENABLED
 TrackReporterS88 reporter(S88_MODULES, S88_DATA, S88_CLOCK, S88_LOAD, S88_RESET);

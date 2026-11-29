@@ -20,6 +20,7 @@
 #include "TrackController.h"
 #include "CommandParser.h"
 #include "MfxRegistry.h"
+#include "Railuino.h" // RAILUINO_VERSION_MAJOR / MINOR, answered to the pings
 
 #include "Esp32TwaiDriver.h"
 #include "Mcp2515Driver.h"
@@ -69,6 +70,13 @@ static const char SEPARATOR[] = "-----------------------------------------------
 TrackController::TrackController()
     : mCan(defaultDriver()),
       mHash(0),
+      mUid(0),
+      mUidSource(DeviceUid::Source::None),
+      mHashFromUid(false),
+      mUidStorage(true),
+      mAnswerPing(true),
+      mDeviceType(Device::Railuino),
+      mHashChanges(0),
       mLog(nullptr),
       mLoopback(false),
       mTimeout(DEFAULT_TIMEOUT),
@@ -87,6 +95,13 @@ TrackController::TrackController()
 TrackController::TrackController(uint16_t hash, bool debug, uint32_t timeOut, bool loopback)
     : mCan(defaultDriver()),
       mHash(hash),
+      mUid(0),
+      mUidSource(DeviceUid::Source::None),
+      mHashFromUid(false),
+      mUidStorage(true),
+      mAnswerPing(true),
+      mDeviceType(Device::Railuino),
+      mHashChanges(0),
       mLog(defaultLog(debug)),
       mLoopback(loopback),
       mTimeout(timeOut),
@@ -103,6 +118,13 @@ TrackController::TrackController(uint16_t hash, bool debug, uint32_t timeOut, bo
 TrackController::TrackController(CanDriver &can, uint16_t hash, bool debug, uint32_t timeOut, bool loopback)
     : mCan(&can),
       mHash(hash),
+      mUid(0),
+      mUidSource(DeviceUid::Source::None),
+      mHashFromUid(false),
+      mUidStorage(true),
+      mAnswerPing(true),
+      mDeviceType(Device::Railuino),
+      mHashChanges(0),
       mLog(defaultLog(debug)),
       mLoopback(loopback),
       mTimeout(timeOut),
@@ -152,6 +174,12 @@ void TrackController::setMfxCounterOnPowerOn(bool on) { mMfxCounterOnPowerOn = o
 
 void TrackController::dispatch(const TrackMessage &message)
 {
+    // A ping from another device (MS2, CS2, another Railuino): every
+    // device answers with its UID (cs2CAN-Protokoll-2_0.pdf, 6.1).
+    if (mAnswerPing && !mLoopback && message.command == Cmd::Ping && !message.response &&
+        message.length == 0 && mUid != 0)
+        answerPing();
+
     if (mMfx != nullptr)
         mMfx->handle(message);
     if (mHandler != nullptr)
@@ -197,6 +225,27 @@ bool TrackController::begin()
     if (mLog)
         mLog->println(F("Configuration CAN OK"));
 
+    // UID: given by the sketch, stored, or made now (DeviceUid.h). The
+    // hash is computed from it, unless the sketch gave one.
+    setupUid();
+    const bool checkHash = (mHash == 0);
+    if (checkHash)
+    {
+        mHash = DeviceUid::hashOf(mUid);
+        mHashFromUid = true;
+    }
+    if (mLog)
+    {
+        mLog->print(F("UID 0x"));
+        TrackMessage::printHex(*mLog, mUid >> 16, 4);
+        TrackMessage::printHex(*mLog, mUid & 0xFFFF, 4);
+        mLog->print(F(" ("));
+        mLog->print(DeviceUid::sourceName(mUidSource));
+        mLog->print(F("), hash 0x"));
+        TrackMessage::printHex(*mLog, mHash, 4);
+        mLog->println(mHashFromUid ? F("") : F(" (given by the sketch)"));
+    }
+
     delay(500);
 
     if (!mLoopback)
@@ -216,10 +265,102 @@ bool TrackController::begin()
         }
     }
 
-    if (mHash == 0)
+    // Checks by a ping that no other device uses the hash.
+    if (checkHash)
         generateHash();
 
     return true;
+}
+
+/* -------------------------------------------------------------------
+   TrackController: UID and hash (cs2CAN-Protokoll-2_0.pdf, 1.2.4)
+-------------------------------------------------------------------  */
+
+void TrackController::setupUid()
+{
+    if (mUidSource == DeviceUid::Source::User)
+        return; // given by the sketch
+
+    uint32_t uid = 0;
+    if (DeviceUid::load(&uid))
+    {
+        mUid = uid;
+        mUidSource = DeviceUid::Source::Stored;
+    }
+    else
+    {
+        mUid = DeviceUid::generate(&mUidSource);
+        if (mUidStorage && !DeviceUid::save(mUid) && mLog)
+            mLog->println(F("!!! The UID could not be stored"));
+    }
+#if defined(ARDUINO_ARCH_AVR)
+    // random() gives the same values on every AVR board when it is not
+    // seeded: a new hash after a collision would be the same everywhere.
+    randomSeed(mUid ^ micros());
+#endif
+}
+
+bool TrackController::setUid(uint32_t uid, bool store)
+{
+    if (!DeviceUid::isValid(uid))
+        return false;
+    mUid = uid;
+    mUidSource = DeviceUid::Source::User;
+    if (store && !DeviceUid::save(uid))
+        return false;
+    // Already started with a hash computed from the old UID.
+    if (mHashFromUid)
+        mHash = DeviceUid::hashOf(uid);
+    return true;
+}
+
+// Commands whose hash field is not the hash of the sender: packet numbers
+// of the data streams (status data 0x1D, software update 0x1B), hash of
+// the receiver in the config data stream answering a request (0x21, 7.2).
+static bool hashIsNotTheSender(uint8_t command)
+{
+    return command == Cmd::Bootloader || command == Cmd::StatusData ||
+           command == Cmd::ConfigDataStream;
+}
+
+void TrackController::checkHashCollision(const TrackMessage &message)
+{
+    // A CAN controller does not receive its own frames, except in loopback.
+    if (mLoopback || mHash == 0 || message.hash != mHash || hashIsNotTheSender(message.command))
+        return;
+    changeHash(message.command);
+}
+
+void TrackController::changeHash(uint8_t command)
+{
+    const uint16_t old = mHash;
+    do
+        mHash = DeviceUid::shapeHash(static_cast<uint16_t>(random(0x10000L)));
+    while (mHash == old);
+    if (mHashChanges < 255)
+        mHashChanges++;
+
+    if (mLog)
+    {
+        mLog->print(F("!!! Hash 0x"));
+        TrackMessage::printHex(*mLog, old, 4);
+        mLog->print(F(" used by another device (command 0x"));
+        TrackMessage::printHex(*mLog, command, 2);
+        mLog->print(F("), new hash 0x"));
+        TrackMessage::printHex(*mLog, mHash, 4);
+        mLog->println();
+    }
+}
+
+void TrackController::answerPing()
+{
+    TrackMessage answer = TrackMessage::make(Cmd::Ping, mUid, 8);
+    answer.response = true;
+    answer.data[4] = RAILUINO_VERSION_MAJOR;
+    answer.data[5] = RAILUINO_VERSION_MINOR;
+    answer.data[6] = highByte(mDeviceType);
+    answer.data[7] = lowByte(mDeviceType);
+    sendMessage(answer);
 }
 
 void TrackController::end()
@@ -310,6 +451,9 @@ bool TrackController::receiveMessage(TrackMessage &message)
 
     if (mLog)
         logFrame("==>", frame);
+
+    // Another device with our hash: choose another one (1.2.4).
+    checkHashCollision(message);
 
     return true;
 }
@@ -428,42 +572,50 @@ bool TrackController::exchangeMessage(TrackMessage &out, TrackMessage &in, uint3
 
 void TrackController::generateHash()
 {
-    TrackMessage message;
-    bool ok = false;
-
-    while (!ok)
+    if (mUidSource == DeviceUid::Source::None)
+        setupUid();
+    if (mHash == 0)
     {
-        // Märklin rule: bits 7..9 of the hash are 0b110.
-        mHash = (random(0x10000) & 0xFF7F) | 0x0300;
+        mHash = DeviceUid::hashOf(mUid);
+        mHashFromUid = true;
+    }
+
+    // Every received message is checked by receiveMessage(): a device
+    // that answers the ping with our hash makes it change. The new hash
+    // is then checked by a new ping.
+    for (uint8_t round = 0; round < 8; round++)
+    {
+        const uint8_t changes = mHashChanges;
 
         if (mLog)
         {
-            mLog->print(F("### Trying new hash 0x"));
+            mLog->print(F("### Checking hash 0x"));
             TrackMessage::printHex(*mLog, mHash, 4);
             mLog->println();
             mLog->println(SEPARATOR);
         }
 
         // Ping: every device answers with its own hash.
-        message = TrackMessage::make(Cmd::Ping, 0, 0);
+        TrackMessage message = TrackMessage::make(Cmd::Ping, 0, 0);
         sendMessage(message);
 
         delay(mTimeout);
 
-        ok = true;
         while (receiveMessage(message))
-        {
-            if (message.hash == mHash)
-                ok = false;
             dispatch(message);
+
+        if (mHashChanges == changes)
+        {
+            if (mLog)
+            {
+                mLog->println(F("### Hash looks good"));
+                mLog->println(SEPARATOR);
+            }
+            return;
         }
     }
-
     if (mLog)
-    {
-        mLog->println(F("### New hash looks good"));
-        mLog->println(SEPARATOR);
-    }
+        mLog->println(F("!!! Hash still in use after 8 tries"));
 }
 
 /* -------------------------------------------------------------------

@@ -987,6 +987,152 @@ void test_bind_answer_for_another_uid_is_ignored()
     TEST_ASSERT_TRUE(ctrl.exchangeMessage(m, m, 50));
 }
 
+// ---------------------------------------------------------------- UID and hash
+
+void test_hash_of_uid_matches_real_devices()
+{
+    // Ping answers seen on a real bus (UID in the data, hash in the ID).
+    TEST_ASSERT_EQUAL_HEX16(0x231F, DeviceUid::hashOf(0x53385727UL)); // Link S88
+    TEST_ASSERT_EQUAL_HEX16(0x1B42, DeviceUid::hashOf(0x43420000UL)); // S88 gateway
+    TEST_ASSERT_EQUAL_HEX16(0xB311, DeviceUid::hashOf(0x43425553UL)); // S88 gateway
+    // Bits 7..9 are always 0b110.
+    for (uint32_t v = 0; v < 0x10000UL; v += 7)
+        TEST_ASSERT_EQUAL_HEX16(0x0300, DeviceUid::shapeHash((uint16_t)v) & 0x0380);
+}
+
+void test_uid_validity()
+{
+    TEST_ASSERT_FALSE(DeviceUid::isValid(0));
+    TEST_ASSERT_FALSE(DeviceUid::isValid(0x4007));     // an MFX Loc-ID
+    TEST_ASSERT_FALSE(DeviceUid::isValid(0xFFFF));
+    TEST_ASSERT_FALSE(DeviceUid::isValid(0xFFFFFFFFUL));
+    TEST_ASSERT_TRUE(DeviceUid::isValid(0x10000UL));
+    TEST_ASSERT_TRUE(DeviceUid::isValid(0x52123456UL));
+}
+
+void test_begin_makes_stores_and_reuses_the_uid()
+{
+    DeviceUid::forget();
+    TrackController a(*bus);
+    TEST_ASSERT_EQUAL_HEX32(0, a.getUid());
+    TEST_ASSERT_TRUE(a.begin());
+    const uint32_t uid = a.getUid();
+    TEST_ASSERT_EQUAL_HEX8(0x52, uid >> 24);
+    TEST_ASSERT_TRUE(a.getUidSource() == DeviceUid::Source::Random); // native build
+    TEST_ASSERT_EQUAL_HEX16(DeviceUid::hashOf(uid), a.getHash());
+    TEST_ASSERT_EQUAL_INT(1, bus->countSent(0x18)); // hash checked by a ping
+
+    // Next start: the stored UID, the same hash.
+    TrackController b(*bus);
+    TEST_ASSERT_TRUE(b.begin());
+    TEST_ASSERT_EQUAL_HEX32(uid, b.getUid());
+    TEST_ASSERT_TRUE(b.getUidSource() == DeviceUid::Source::Stored);
+    TEST_ASSERT_EQUAL_HEX16(a.getHash(), b.getHash());
+    DeviceUid::forget();
+}
+
+void test_uid_given_by_the_sketch_comes_first()
+{
+    DeviceUid::save(0x52AAAAAAUL);
+    TrackController ctrl(*bus);
+    TEST_ASSERT_FALSE(ctrl.setUid(0x4007));        // Loc-ID range
+    TEST_ASSERT_FALSE(ctrl.setUid(0xFFFFFFFFUL));
+    TEST_ASSERT_TRUE(ctrl.setUid(0x52123456UL));
+    TEST_ASSERT_TRUE(ctrl.begin());
+    TEST_ASSERT_EQUAL_HEX32(0x52123456UL, ctrl.getUid());
+    TEST_ASSERT_TRUE(ctrl.getUidSource() == DeviceUid::Source::User);
+    TEST_ASSERT_EQUAL_HEX16(DeviceUid::hashOf(0x52123456UL), ctrl.getHash());
+    uint32_t stored = 0;
+    TEST_ASSERT_TRUE(DeviceUid::load(&stored));
+    TEST_ASSERT_EQUAL_HEX32(0x52AAAAAAUL, stored); // not stored without store = true
+    DeviceUid::forget();
+}
+
+void test_given_hash_is_kept_and_not_checked_at_begin()
+{
+    TrackController ctrl(*bus, 0xDF24);
+    TEST_ASSERT_TRUE(ctrl.begin());
+    TEST_ASSERT_EQUAL_HEX16(0xDF24, ctrl.getHash());
+    TEST_ASSERT_EQUAL_INT(0, bus->countSent(0x18));
+    TEST_ASSERT_TRUE(DeviceUid::isValid(ctrl.getUid())); // a UID all the same, for the pings
+    DeviceUid::forget();
+}
+
+void test_collision_found_by_the_ping_at_begin()
+{
+    TrackController ctrl(*bus);
+    TEST_ASSERT_TRUE(ctrl.setUid(0x52123456UL));
+    const uint16_t first = DeviceUid::hashOf(0x52123456UL);
+    static int pings;
+    pings = 0;
+    bus->onSend = [first](const CanFrame &f) {
+        // The first ping is answered by an MS2 that already uses our hash.
+        if (commandOf(f) == 0x18 && f.len == 0 && pings++ == 0)
+            bus->rx.push_back(answer(0x18, {0x4D, 0x54, 0, 0, 0x03, 0x14, 0x00, 0x30}, first));
+    };
+    TEST_ASSERT_TRUE(ctrl.begin());
+    TEST_ASSERT_TRUE(ctrl.getHash() != first);
+    TEST_ASSERT_EQUAL_HEX16(0x0300, ctrl.getHash() & 0x0380);
+    TEST_ASSERT_EQUAL_UINT8(1, ctrl.getHashChanges());
+    TEST_ASSERT_EQUAL_INT(2, pings); // the new hash is checked too
+    TEST_ASSERT_EQUAL_HEX32(0x52123456UL, ctrl.getUid()); // the UID does not change
+}
+
+void test_collision_found_later_except_in_streams()
+{
+    TrackController ctrl(*bus, 0xDF24);
+    TrackMessage m;
+
+    // Config data stream answering one of our requests: hash of the
+    // receiver (ours). Status data: packet number. No collision.
+    CanFrame stream = answer(0x21, {0, 0, 0, 0, 0, 0}, 0xDF24);
+    stream.id &= ~(1UL << 16);
+    bus->rx.push_back(stream);
+    bus->rx.push_back(answer(0x1D, {1, 2, 3, 4, 5, 6, 7, 8}, 0xDF24));
+    TEST_ASSERT_TRUE(ctrl.receiveMessage(m));
+    TEST_ASSERT_TRUE(ctrl.receiveMessage(m));
+    TEST_ASSERT_EQUAL_HEX16(0xDF24, ctrl.getHash());
+
+    // Any other command with our hash: another device uses it.
+    bus->rx.push_back(answer(0x04, {0, 0, 0x40, 0x07, 0x01, 0x00}, 0xDF24));
+    TEST_ASSERT_TRUE(ctrl.receiveMessage(m));
+    TEST_ASSERT_TRUE(ctrl.getHash() != 0xDF24);
+    TEST_ASSERT_EQUAL_HEX16(0x0300, ctrl.getHash() & 0x0380);
+    TEST_ASSERT_EQUAL_UINT8(1, ctrl.getHashChanges());
+}
+
+void test_ping_is_answered_with_the_uid()
+{
+    TrackController ctrl(*bus);
+    ctrl.setUid(0x52123456UL);
+    TEST_ASSERT_TRUE(ctrl.begin());
+    bus->sent.clear();
+
+    CanFrame ping;
+    ping.id = (0x18UL << 17) | 0x4711;
+    ping.ext = true;
+    ping.len = 0;
+    bus->rx.push_back(ping);
+    ctrl.poll();
+
+    TEST_ASSERT_EQUAL_size_t(1, bus->sent.size());
+    const CanFrame &f = bus->sent[0];
+    TEST_ASSERT_EQUAL_HEX32((0x18UL << 17) | (1UL << 16) | ctrl.getHash(), f.id);
+    TEST_ASSERT_EQUAL_UINT8(8, f.len);
+    const uint8_t expected[8] = {0x52, 0x12, 0x34, 0x56, RAILUINO_VERSION_MAJOR, RAILUINO_VERSION_MINOR,
+                                 0x52, 0x00};
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, f.data, 8);
+
+    // Ping answers of other devices, and setAnswerPing(false): no answer.
+    bus->sent.clear();
+    bus->rx.push_back(answer(0x18, {0x4D, 0x54, 0, 0, 0x03, 0x14, 0x00, 0x30}, 0x8B23));
+    ctrl.poll();
+    ctrl.setAnswerPing(false);
+    bus->rx.push_back(ping);
+    ctrl.poll();
+    TEST_ASSERT_EQUAL_size_t(0, bus->sent.size());
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -1031,5 +1177,13 @@ int main()
     RUN_TEST(test_read_config_refused_at_once);
     RUN_TEST(test_config_cv_number_and_index);
     RUN_TEST(test_write_config_main_track_and_result);
+    RUN_TEST(test_hash_of_uid_matches_real_devices);
+    RUN_TEST(test_uid_validity);
+    RUN_TEST(test_begin_makes_stores_and_reuses_the_uid);
+    RUN_TEST(test_uid_given_by_the_sketch_comes_first);
+    RUN_TEST(test_given_hash_is_kept_and_not_checked_at_begin);
+    RUN_TEST(test_collision_found_by_the_ping_at_begin);
+    RUN_TEST(test_collision_found_later_except_in_streams);
+    RUN_TEST(test_ping_is_answered_with_the_uid);
     return UNITY_END();
 }

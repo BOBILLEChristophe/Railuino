@@ -36,6 +36,7 @@
 #include "Esp32TwaiDriver.h"
 #include "Mcp2515Driver.h"
 #include "TrackMessage.h"
+#include "DeviceUid.h"
 #include "TrackController.h"
 #include "TrackReporterS88.h"
 #include "CommandParser.h"
@@ -45,8 +46,8 @@
  * Library version, kept in sync with library.properties and library.json.
  */
 #define RAILUINO_VERSION_MAJOR 0
-#define RAILUINO_VERSION_MINOR 14
-#define RAILUINO_VERSION_PATCH 1
-#define RAILUINO_VERSION_STRING "0.14.1"
+#define RAILUINO_VERSION_MINOR 15
+#define RAILUINO_VERSION_PATCH 0
+#define RAILUINO_VERSION_STRING "0.15.0"
 
 #endif // RAILUINO_H
