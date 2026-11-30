@@ -72,7 +72,7 @@ void onCanMessage(const TrackMessage &m, void *)
   {
     // Extraction des données selon la spécification CAN Märklin :
     // m.data[0..1] : Device ID (identifiant du module)
-    // m.data[2..3] : Numéro du contact (1 à 512)
+    // m.data[2..3] : Numéro du contact (Link S88 : 1-16, bus 1 : 1001..., bus 2 : 2001..., bus 3 : 3001...)
     // m.data[4]    : Ancien état (0 ou 1)
     // m.data[5]    : Nouvel état (0 = libre, 1 = occupé)
     const uint16_t device  = (static_cast<uint16_t>(m.data[0]) << 8) | m.data[1];

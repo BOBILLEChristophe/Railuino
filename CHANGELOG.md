@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Example `05.S88/L88-Stop` (ESP32, Uno, Mega): stops a locomotive (`LOCO`, `Marklin::Addr::MFX + 7`) when a contact read by a Link S88 (`CONTACT`, input 3 of the L88) becomes occupied; contact, locomotive and L88 identifier are `constexpr` at the top. Commented in French and English.
+
+### Fixed
+- `S88_sniffer`: the comment on the contact number said 1 to 512; with a Link S88 it is 1-16, 1001..., 2001..., 3001... (up to 3496).
+
 ## 0.15.0 — 2026-11-29
 
 ### Added

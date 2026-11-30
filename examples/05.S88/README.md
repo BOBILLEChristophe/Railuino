@@ -1,8 +1,8 @@
 # S88 Feedback Examples / Exemples de rétrosignalisation S88
 
-This folder contains two complementary sketches for S88 feedback on the Märklin CAN bus, compatible out-of-the-box with **ESP32** (`ARDUINO_ARCH_ESP32`) and **Arduino Uno / Mega** (`ARDUINO_ARCH_AVR`).
+This folder contains complementary sketches for S88 feedback on the Märklin CAN bus, compatible out-of-the-box with **ESP32** (`ARDUINO_ARCH_ESP32`) and **Arduino Uno / Mega** (`ARDUINO_ARCH_AVR`).
 
-Ce dossier contient deux exemples complémentaires pour la gestion de la rétrosignalisation S88 sur le bus CAN Märklin, compatibles automatiquement avec **ESP32** (`ARDUINO_ARCH_ESP32`) et **Arduino Uno / Mega** (`ARDUINO_ARCH_AVR`).
+Ce dossier contient des exemples complémentaires pour la gestion de la rétrosignalisation S88 sur le bus CAN Märklin, compatibles automatiquement avec **ESP32** (`ARDUINO_ARCH_ESP32`) et **Arduino Uno / Mega** (`ARDUINO_ARCH_AVR`).
 
 ---
 
@@ -19,6 +19,10 @@ Ce dossier contient deux exemples complémentaires pour la gestion de la rétros
 ### `S88-Local-Monitor`
 * **EN:** Reads physical S88 shift-register modules wired directly to the board (via `TrackReporterS88`, without any CAN bus interface) and prints contact changes along with a grouped 16-bit binary overview (`Mod 1: 0010 0000 1000 0000`) to the Serial Monitor (`115200` baud).
 * **FR :** Lit des modules S88 filaires câblés directement sur la carte (via `TrackReporterS88`, sans aucune interface bus CAN) et affiche dans le moniteur série (`115200` bauds) les changements d'état ainsi qu'une vue binaire groupée sur 16 bits (`Mod 1: 0010 0000 1000 0000`).
+
+### `L88-Stop`
+* **EN:** Stops a locomotive when it reaches a feedback contact read by a Link S88 (Märklin L88, 60883) on the same CAN bus. The watched contact (`CONTACT`: 1-16 for the L88 inputs, 1001… bus 1, 2001… bus 2, 3001… bus 3), the locomotive (`LOCO`, e.g. `Marklin::Addr::MFX + 7`) and optionally the L88 identifier (`L88_DEVICE`) are `constexpr` at the top of the sketch. Railuino only listens: the L88 must already be configured (it keeps its settings).
+* **FR :** Arrête une locomotive quand elle arrive sur un contact de rétrosignalisation lu par un Link S88 (Märklin L88, 60883) relié au même bus CAN. Le contact surveillé (`CONTACT` : 1-16 pour les entrées du L88, 1001… bus 1, 2001… bus 2, 3001… bus 3), la locomotive (`LOCO`, par ex. `Marklin::Addr::MFX + 7`) et, si besoin, l'identifiant du L88 (`L88_DEVICE`) sont des `constexpr` en tête du programme. Railuino ne fait qu'écouter : le L88 doit déjà être configuré (il garde ses réglages).
 
 ---
 
