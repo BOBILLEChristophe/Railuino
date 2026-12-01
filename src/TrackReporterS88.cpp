@@ -34,7 +34,9 @@ TrackReporterS88::TrackReporterS88(uint8_t modules, uint8_t dataPin, uint8_t clo
 	  mLoadPin(loadPin),
 	  mResetPin(resetPin),
 	  mHalfPeriod(DEFAULT_BIT_TIME_US / 2),
-	  mSwitches{}
+	  mNextBit(0),
+	  mSwitches{},
+	  mScan{}
 {
 	pinMode(mDataPin, INPUT);
 	pinMode(mClockPin, OUTPUT);
@@ -56,20 +58,14 @@ void TrackReporterS88::refresh()
 	refresh(mSize);
 }
 
-void TrackReporterS88::refresh(uint8_t modules)
+// Start of a reading: LOAD + one clock pulse copy the contacts into the
+// shift registers, RESET clears the flip-flops, then the first bit is on
+// DATA. The buffer is cleared first.
+void TrackReporterS88::startReading(uint8_t *buffer)
 {
-	if (modules > mSize)
-		modules = mSize;
-
-	// '<' and not '<=': mSwitches[sizeof(mSwitches)] is out of the array.
-	for (uint8_t i = 0; i < sizeof(mSwitches); i++)
-		mSwitches[i] = 0;
-
-	if (modules == 0)
-		return;
-
-	uint8_t myByte = 0;
-	uint8_t myBit = 0;
+	// '<' and not '<=': buffer[MAX_MODULES * 2] is out of the array.
+	for (uint8_t i = 0; i < MAX_MODULES * 2; i++)
+		buffer[i] = 0;
 
 	digitalWrite(mLoadPin, HIGH);
 	delayMicroseconds(mHalfPeriod);
@@ -84,29 +80,79 @@ void TrackReporterS88::refresh(uint8_t modules)
 	digitalWrite(mLoadPin, LOW);
 
 	delayMicroseconds(mHalfPeriod / 2);
-	bitWrite(mSwitches[myByte], myBit++, digitalRead(mDataPin));
+	bitWrite(buffer[0], 0, digitalRead(mDataPin));
 	delayMicroseconds(mHalfPeriod / 2);
+}
+
+// Bit 'index' (1 to 511): one clock pulse shifts it onto DATA.
+void TrackReporterS88::readBit(uint8_t *buffer, uint16_t index)
+{
+	digitalWrite(mClockPin, HIGH);
+	delayMicroseconds(mHalfPeriod);
+	digitalWrite(mClockPin, LOW);
+
+	delayMicroseconds(mHalfPeriod / 2);
+	bitWrite(buffer[index / 8], index % 8, digitalRead(mDataPin));
+	delayMicroseconds(mHalfPeriod / 2);
+}
+
+void TrackReporterS88::refresh(uint8_t modules)
+{
+	if (modules > mSize)
+		modules = mSize;
+
+	// The chain is loaded again: a reading in progress with update() starts
+	// over at its next call.
+	mNextBit = 0;
+
+	if (modules == 0)
+	{
+		for (uint8_t i = 0; i < sizeof(mSwitches); i++)
+			mSwitches[i] = 0;
+		return;
+	}
+
+	startReading(mSwitches);
 
 	// uint16_t: up to 32 modules x 16 bits = 512 bits. With uint8_t the
 	// counter overflowed at 255 and the loop never ended from 16 modules.
 	const uint16_t bits = 16u * modules;
-
 	for (uint16_t i = 1; i < bits; i++)
+		readBit(mSwitches, i);
+}
+
+bool TrackReporterS88::update()
+{
+	const uint16_t bits = 16u * mSize;
+	if (bits == 0)
+		return false;
+
+	// At most one module (16 bits) per call
+	uint16_t i = mNextBit;
+	uint16_t end = i + 16;
+	if (end > bits)
+		end = bits;
+
+	if (i == 0)
 	{
-		digitalWrite(mClockPin, HIGH);
-		delayMicroseconds(mHalfPeriod);
-		digitalWrite(mClockPin, LOW);
-
-		delayMicroseconds(mHalfPeriod / 2);
-		bitWrite(mSwitches[myByte], myBit++, digitalRead(mDataPin));
-
-		if (myBit == 8)
-		{
-			myByte++;
-			myBit = 0;
-		}
-		delayMicroseconds(mHalfPeriod / 2);
+		startReading(mScan);
+		i = 1;
 	}
+	for (; i < end; i++)
+		readBit(mScan, i);
+
+	if (end < bits)
+	{
+		mNextBit = end;
+		return false;
+	}
+
+	// Whole chain read: the new values replace the former ones at once, so
+	// getValue() / getByte() never see a half-read chain.
+	for (uint8_t k = 0; k < sizeof(mSwitches); k++)
+		mSwitches[k] = mScan[k];
+	mNextBit = 0;
+	return true;
 }
 
 bool TrackReporterS88::getValue(uint16_t index) const

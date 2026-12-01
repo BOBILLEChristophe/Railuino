@@ -53,6 +53,10 @@
  * Speed: one bit every 100 us by default (half period 50 us), plus the
  * time of digitalWrite(). A Link S88 uses 167 us by default. With long S88
  * cables, slow the bus down with setBitTime().
+ *
+ * refresh() reads the whole chain at once and blocks the program meanwhile;
+ * update() reads it one module per call, without blocking loop() (CAN
+ * frames keep being handled by ctrl.poll()).
  */
 
 class TrackReporterS88
@@ -82,7 +86,7 @@ public:
    */
   static constexpr uint16_t DEFAULT_BIT_TIME_US = 100;
   static constexpr uint16_t MIN_BIT_TIME_US = 20;
-  static constexpr uint16_t MAX_BIT_TIME_US = 2000;
+  static constexpr uint16_t MAX_BIT_TIME_US = 1000; // as the Link S88
 
 private:
   /**
@@ -104,9 +108,22 @@ private:
   uint16_t mHalfPeriod;
 
   /**
-   * The most recent contact values we know.
+   * Next bit to read by update(), 0: a new reading starts.
+   */
+  uint16_t mNextBit;
+
+  /**
+   * The most recent contact values we know (last complete reading).
    */
   uint8_t mSwitches[MAX_MODULES * 2];
+
+  /**
+   * Reading in progress with update(), copied to mSwitches when complete.
+   */
+  uint8_t mScan[MAX_MODULES * 2];
+
+  void startReading(uint8_t *buffer);
+  void readBit(uint8_t *buffer, uint16_t index);
 
 public:
   /**
@@ -127,6 +144,11 @@ public:
    * Reads the current state of all contacts into the TrackReporter
    * and clears the flip-flops on all S88 boards. Call this method
    * periodically to have up-to-date values.
+   *
+   * Blocking: about 16 x modules x the bit time (about 55 ms for 32
+   * modules at 100 us), during which nothing else runs, ctrl.poll()
+   * included. Simple for a sketch without CAN or with few modules; with
+   * the CAN bus and many modules, prefer update().
    */
   void refresh();
 
@@ -134,6 +156,24 @@ public:
    * Same as refresh(), but reads only the first 'modules' modules.
    */
   void refresh(uint8_t modules);
+
+  /**
+   * Non-blocking reading, to call at each turn of loop(): reads at most
+   * one module (16 bits, about 1.6 ms at 100 us per bit) per call, so that
+   * loop() and ctrl.poll() keep running between two modules (the shift
+   * registers of the S88 keep their state between two clock pulses).
+   * Returns true when the whole chain (all the modules given to the
+   * constructor) has just been read: getValue() / getByte() then give the
+   * new values, all at once. Between two complete readings they keep
+   * giving the former ones. A new reading starts at the next call:
+   *
+   *   void loop() {
+   *     ctrl.poll();
+   *     if (reporter.update())
+   *       handleContacts();   // compare with the former values...
+   *   }
+   */
+  bool update();
 
   /**
    * Returns the state of an individual contact. Valid index values
@@ -145,8 +185,9 @@ public:
    * Sets the time of one bit on the S88 bus, in microseconds (default
    * DEFAULT_BIT_TIME_US = 100). Larger values slow the bus down, for long
    * cables or slow modules. Limited to MIN_BIT_TIME_US..MAX_BIT_TIME_US
-   * (20 to 2000). Reading 32 modules takes about 512 x the bit time:
-   * 51 ms at 100 us, 1 s at 2000 us.
+   * (20 to 1000, as the Link S88). Reading 32 modules takes about 512 x
+   * the bit time: 51 ms at 100 us, 0.5 s at 1000 us (by slices of 16 bits
+   * with update()).
    */
   void setBitTime(uint16_t microseconds);
 

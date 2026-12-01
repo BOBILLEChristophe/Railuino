@@ -1164,7 +1164,43 @@ void test_s88_bit_time()
     s88.setBitTime(5); // limits
     TEST_ASSERT_EQUAL_UINT16(20, s88.getBitTime());
     s88.setBitTime(60000);
-    TEST_ASSERT_EQUAL_UINT16(2000, s88.getBitTime());
+    TEST_ASSERT_EQUAL_UINT16(1000, s88.getBitTime()); // as the Link S88
+}
+
+void test_s88_update_reads_one_module_per_call()
+{
+    TrackReporterS88 s88(3);
+    // Former values: a complete blocking reading
+    g_digitalReads = 0;
+    s88.refresh();
+    const uint8_t before0 = s88.getByte(0);
+
+    // update(): 16 reads per call, true after the third module
+    g_digitalReads = 1; // other values than refresh() gave
+    TEST_ASSERT_FALSE(s88.update());
+    TEST_ASSERT_EQUAL_INT(1 + 16, g_digitalReads);
+    TEST_ASSERT_EQUAL_HEX8(before0, s88.getByte(0)); // former values kept meanwhile
+    TEST_ASSERT_FALSE(s88.update());
+    TEST_ASSERT_EQUAL_INT(1 + 32, g_digitalReads);
+    TEST_ASSERT_TRUE(s88.update());
+    TEST_ASSERT_EQUAL_INT(1 + 48, g_digitalReads);
+
+    // New values: read #k gives 1 when (k + 1) % 3 == 0 (reads started at 1)
+    for (uint16_t c = 1; c <= 48; c++)
+        TEST_ASSERT_EQUAL_INT(((c - 1 + 1) % 3) == 0, s88.getValue(c));
+
+    // The next call starts a new reading
+    TEST_ASSERT_FALSE(s88.update());
+    TEST_ASSERT_EQUAL_INT(1 + 64, g_digitalReads);
+
+    // refresh() in between: update() starts over
+    s88.refresh();
+    g_digitalReads = 0;
+    TEST_ASSERT_FALSE(s88.update());
+    TEST_ASSERT_EQUAL_INT(16, g_digitalReads);
+
+    TrackReporterS88 none(0);
+    TEST_ASSERT_FALSE(none.update());
 }
 
 int main()
@@ -1221,5 +1257,6 @@ int main()
     RUN_TEST(test_ping_is_answered_with_the_uid);
     RUN_TEST(test_version_macros_agree);
     RUN_TEST(test_s88_bit_time);
+    RUN_TEST(test_s88_update_reads_one_module_per_call);
     return UNITY_END();
 }

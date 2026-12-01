@@ -3,11 +3,15 @@
 ## Unreleased
 
 ### Added
-- `TrackReporterS88::setBitTime()` / `getBitTime()`: time of one bit on the S88 bus (default 100 us, as before; 20 to 2000 us), to slow the bus down for long cables.
+- `TrackReporterS88::setBitTime()` / `getBitTime()`: time of one bit on the S88 bus (default 100 us, as before; 20 to 1000 us, as the Link S88), to slow the bus down for long cables.
+- `TrackReporterS88::update()`: non-blocking reading, one module (16 bits) per call, `true` when the whole chain has been read; `getValue()` / `getByte()` give the former values until then, then the new ones all at once. `refresh()` stays, blocking (about 55 ms for 32 modules at 100 us per bit, during which `ctrl.poll()` does not run).
+
+### Changed
+- Example `S88-to-CAN-Bridge`: reads the chain with `update()`, so the CAN frames keep being handled between two modules (with 32 modules, `refresh()` blocked `loop()` for about 55 ms).
 
 ### Fixed
 - `TrackReporterS88.h`: the comment said GPIO 4 is the default CAN Tx pin of the ESP32 (it is 23, RX 22); it now warns that the default S88 pins are meant for the Uno / Mega (on ESP32, GPIO 3 is the RX of the serial console and GPIO 2 a strapping pin). It says that the class reads modules wired directly to the board, not those of a Link S88 (CAN events), and gives the voltage levels, including 12 V S88-N modules. The unsourced "the S88 standard recommends 30 boards" is replaced by the 31 modules per bus of the L88. Include guard renamed `RAILUINO_TRACK_REPORTER_S88_H`.
-- `05.S88` README: 12 V S88-N modules and `setBitTime()`.
+- `05.S88` README: 12 V S88-N modules, `setBitTime()`, `refresh()` (blocking) and `update()`.
 
 ## 0.16.0 — 2026-12-01
 

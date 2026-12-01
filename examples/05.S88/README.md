@@ -13,8 +13,8 @@ Ce dossier contient des exemples complémentaires pour la gestion de la rétrosi
 * **FR :** Écoute les événements de rétrosignalisation S88 (`Marklin::Cmd::S88Event` / `0x11`) circulant sur le bus CAN et transmet chaque changement d'état vers un PC via le port Série USB (`115200` bauds) au format CSV : `S88;<contact>;<nouvel_etat>`.
 
 ### `S88-to-CAN-Bridge`
-* **EN:** Reads physical S88 shift-register modules wired directly to the microcontroller (via `TrackReporterS88`), broadcasts state changes onto the Märklin CAN bus as official `0x11` frames, and answers on-demand CAN polling queries (`0x10` / `0x11`).
-* **FR :** Lit des modules S88 filaires branchés directement sur le microcontrôleur (via `TrackReporterS88`), diffuse les changements d'état sur le bus CAN Märklin sous forme de trames officielles `0x11`, et répond aux requêtes d'interrogation CAN à la demande (`0x10` / `0x11`).
+* **EN:** Reads physical S88 shift-register modules wired directly to the microcontroller (via `TrackReporterS88`), broadcasts state changes onto the Märklin CAN bus as official `0x11` frames, and answers on-demand CAN polling queries (`0x10` / `0x11`). The chain is read with `reporter.update()`, one module per turn of `loop()`, so the CAN frames keep being handled even with 32 modules.
+* **FR :** Lit des modules S88 filaires branchés directement sur le microcontrôleur (via `TrackReporterS88`), diffuse les changements d'état sur le bus CAN Märklin sous forme de trames officielles `0x11`, et répond aux requêtes d'interrogation CAN à la demande (`0x10` / `0x11`). La chaîne est lue avec `reporter.update()`, un module par tour de `loop()` : les trames CAN continuent d'être traitées, même avec 32 modules.
 
 ### `S88-Local-Monitor`
 * **EN:** Reads physical S88 shift-register modules wired directly to the board (via `TrackReporterS88`, without any CAN bus interface) and prints contact changes along with a grouped 16-bit binary overview (`Mod 1: 0010 0000 1000 0000`) to the Serial Monitor (`115200` baud).
@@ -60,6 +60,8 @@ Ce dossier contient des exemples complémentaires pour la gestion de la rétrosi
 > ⚠️ **Modules S88-N en 12 V :** avec des modules alimentés en 12 V, un adaptateur de niveau est nécessaire dans les deux sens, quelle que soit la carte (ESP32, Uno ou Mega) : `DATA` ne doit pas amener 12 V sur la carte, et des signaux `CLOCK` / `LOAD` / `RESET` en 3,3 V ou 5 V sont trop faibles pour des circuits CMOS alimentés en 12 V.
 
 > **S88 bus speed / Vitesse du bus S88:** `reporter.setBitTime(200);` slows the bus down (one bit every 200 µs instead of 100 µs) for long cables. / ralentit le bus (un bit toutes les 200 µs au lieu de 100 µs) pour des câbles longs.
+
+> **Blocking or not / Bloquant ou non:** `reporter.refresh()` reads the whole chain at once and blocks the program meanwhile (about 55 ms for 32 modules); `reporter.update()` reads one module per call and returns `true` when the whole chain has been read, without blocking `loop()`. Use `update()` as soon as the CAN bus is used. / `reporter.refresh()` lit toute la chaîne d'un coup et bloque le programme pendant ce temps (environ 55 ms pour 32 modules) ; `reporter.update()` lit un module par appel et renvoie `true` quand toute la chaîne est lue, sans bloquer `loop()`. Préférez `update()` dès que le bus CAN est utilisé.
 
 ---
 
