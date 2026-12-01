@@ -5,6 +5,9 @@
 ### Added
 - Example `05.S88/L88-Stop` (ESP32, Uno, Mega): stops a locomotive (`LOCO`, `Marklin::Addr::MFX + 7`) when a contact read by a Link S88 (`CONTACT`, input 3 of the L88) becomes occupied; contact, locomotive and L88 identifier are `constexpr` at the top. Commented in French and English.
 
+### Changed
+- Version macros in one place, `Config.h`: `RAILUINO_VERSION_MAJOR / MINOR / PATCH / STRING` (moved from `Railuino.h`) and `RAILUINO_VERSION`, now computed (MAJOR * 10000 + MINOR * 100 + PATCH: 0.15.0 -> 1500 = 0x05DC) instead of the hand-written 0x03B7 (0.951), which no longer followed the releases; the former values are kept in a comment. `TRACKBOX_VERSION` (0x0127, Gleisbox 1.39) documented as information only. A unit test checks that the numbers and the string agree.
+
 ### Fixed
 - `S88_sniffer`: the comment on the contact number said 1 to 512; with a Link S88 it is 1-16, 1001..., 2001..., 3001... (up to 3496).
 

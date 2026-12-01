@@ -25,18 +25,37 @@
 // ===================================================================
 
 /**
- * Version of Railuino library and required connection box software.
- * RAILUINO_VERSION is the historical numeric version, kept for
- * compatibility; the library version is RAILUINO_VERSION_STRING in
- * Railuino.h.
+ * Version of the Railuino library: the only place to change it, together
+ * with library.properties and library.json (a unit test checks that the
+ * three numbers and the string agree).
  */
-// #define RAILUINO_VERSION 0x005B // 0.91 -> upgrade 0.90 to 0.91 christophe bobille 2024
-// #define RAILUINO_VERSION 0x005C // 0.92 -> upgrade 0.91 to 0.92 christophe bobille 17/07/2024
-// #define RAILUINO_VERSION 0x005D // 0.93 -> upgrade 0.92 to 0.93 christophe bobille 2024
-// #define RAILUINO_VERSION 0x3AD  // 0.941 -> upgrade 0.93 to 0.94 for Arduino christophe bobille 03/2025
-// #define RAILUINO_VERSION 0x005F // 0.95 -> upgrade 0.941 to 0.95 for DesktopStation Uwe Monreal 05/2026
-#define RAILUINO_VERSION 0x03B7 // 0.951 -> upgrade 0.95 to 0.951 christophe bobille 05/2026
-#define TRACKBOX_VERSION 0x0127 // 1.39 (tested on a layout with firmware 1.47 = 0x012F)
+#define RAILUINO_VERSION_MAJOR 0
+#define RAILUINO_VERSION_MINOR 15
+#define RAILUINO_VERSION_PATCH 0
+#define RAILUINO_VERSION_STRING "0.15.0"
+
+/**
+ * Historical numeric version, kept for the sketches that compare it.
+ * Computed now: MAJOR * 10000 + MINOR * 100 + PATCH, so 0.15.0 gives
+ * 1500 (0x05DC). It always grows, and stays above the last hand-written
+ * value, 0x03B7 (951, version 0.951 of 05/2026). Former values:
+ *   0x005B 0.91  christophe bobille 2024
+ *   0x005C 0.92  christophe bobille 17/07/2024
+ *   0x005D 0.93  christophe bobille 2024
+ *   0x03AD 0.941 for Arduino, christophe bobille 03/2025
+ *   0x005F 0.95  for DesktopStation, Uwe Monreal 05/2026
+ *   0x03B7 0.951 christophe bobille 05/2026
+ */
+#define RAILUINO_VERSION \
+  (RAILUINO_VERSION_MAJOR * 10000 + RAILUINO_VERSION_MINOR * 100 + RAILUINO_VERSION_PATCH)
+
+/**
+ * Oldest Gleisbox (connection box 60113 / 60116) firmware known to work:
+ * 1.39 (0x0127). Tested since with 1.47 (0x012F, device type 0x0011).
+ * Information only: the library does not refuse another version
+ * (getVersion() reads the one of the Gleisbox).
+ */
+#define TRACKBOX_VERSION 0x0127 // 1.39
 
 // Default CAN pins on ESP32, used by begin() without arguments.
 // The examples pass their own pins: ctrl.begin(CAN_RX, CAN_TX).

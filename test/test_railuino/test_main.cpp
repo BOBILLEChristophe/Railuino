@@ -1133,6 +1133,17 @@ void test_ping_is_answered_with_the_uid()
     TEST_ASSERT_EQUAL_size_t(0, bus->sent.size());
 }
 
+void test_version_macros_agree()
+{
+    char text[16];
+    snprintf(text, sizeof(text), "%d.%d.%d", RAILUINO_VERSION_MAJOR, RAILUINO_VERSION_MINOR,
+             RAILUINO_VERSION_PATCH);
+    TEST_ASSERT_EQUAL_STRING(RAILUINO_VERSION_STRING, text);
+    TEST_ASSERT_EQUAL_INT(RAILUINO_VERSION_MAJOR * 10000 + RAILUINO_VERSION_MINOR * 100 + RAILUINO_VERSION_PATCH,
+                          RAILUINO_VERSION);
+    TEST_ASSERT_TRUE(RAILUINO_VERSION > 0x03B7); // above the last hand-written value (0.951)
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -1185,5 +1196,6 @@ int main()
     RUN_TEST(test_collision_found_by_the_ping_at_begin);
     RUN_TEST(test_collision_found_later_except_in_streams);
     RUN_TEST(test_ping_is_answered_with_the_uid);
+    RUN_TEST(test_version_macros_agree);
     return UNITY_END();
 }
