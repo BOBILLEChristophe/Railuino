@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `TrackReporterS88::setBitTime()` / `getBitTime()`: time of one bit on the S88 bus (default 100 us, as before; 20 to 2000 us), to slow the bus down for long cables.
+
+### Fixed
+- `TrackReporterS88.h`: the comment said GPIO 4 is the default CAN Tx pin of the ESP32 (it is 23, RX 22); it now warns that the default S88 pins are meant for the Uno / Mega (on ESP32, GPIO 3 is the RX of the serial console and GPIO 2 a strapping pin). It says that the class reads modules wired directly to the board, not those of a Link S88 (CAN events), and gives the voltage levels, including 12 V S88-N modules. The unsourced "the S88 standard recommends 30 boards" is replaced by the 31 modules per bus of the L88. Include guard renamed `RAILUINO_TRACK_REPORTER_S88_H`.
+- `05.S88` README: 12 V S88-N modules and `setBitTime()`.
+
 ## 0.16.0 — 2026-12-01
 
 First published release with the changes of 0.15.0 (below), which was not published on its own.
