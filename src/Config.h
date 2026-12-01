@@ -30,14 +30,14 @@
  * three numbers and the string agree).
  */
 #define RAILUINO_VERSION_MAJOR 0
-#define RAILUINO_VERSION_MINOR 15
+#define RAILUINO_VERSION_MINOR 16
 #define RAILUINO_VERSION_PATCH 0
-#define RAILUINO_VERSION_STRING "0.15.0"
+#define RAILUINO_VERSION_STRING "0.16.0"
 
 /**
  * Historical numeric version, kept for the sketches that compare it.
- * Computed now: MAJOR * 10000 + MINOR * 100 + PATCH, so 0.15.0 gives
- * 1500 (0x05DC). It always grows, and stays above the last hand-written
+ * Computed now: MAJOR * 10000 + MINOR * 100 + PATCH, so 0.16.0 gives
+ * 1600 (0x0640). It always grows, and stays above the last hand-written
  * value, 0x03B7 (951, version 0.951 of 05/2026). Former values:
  *   0x005B 0.91  christophe bobille 2024
  *   0x005C 0.92  christophe bobille 17/07/2024
