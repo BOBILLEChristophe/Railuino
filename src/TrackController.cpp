@@ -20,7 +20,7 @@
 #include "TrackController.h"
 #include "CommandParser.h"
 #include "MfxRegistry.h"
-#include "Railuino.h" // RAILUINO_VERSION_MAJOR / MINOR, answered to the pings
+#include "Config.h" // RAILUINO_VERSION_MAJOR / MINOR, answered to the pings
 
 #include "Esp32TwaiDriver.h"
 #include "Mcp2515Driver.h"

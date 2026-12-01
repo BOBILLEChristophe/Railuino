@@ -1,14 +1,19 @@
 # Changelog
 
-## Unreleased
+## 0.16.0 — 2026-12-01
+
+First published release with the changes of 0.15.0 (below), which was not published on its own.
 
 ### Added
 - Example `05.S88/L88-Stop` (ESP32, Uno, Mega): stops a locomotive (`LOCO`, `Marklin::Addr::MFX + 7`) when a contact read by a Link S88 (`CONTACT`, input 3 of the L88) becomes occupied; contact, locomotive and L88 identifier are `constexpr` at the top. Commented in French and English.
 
+### Changed
+- Version macros in one place, `Config.h`: `RAILUINO_VERSION_MAJOR / MINOR / PATCH / STRING` (moved from `Railuino.h`) and `RAILUINO_VERSION`, now computed (MAJOR * 10000 + MINOR * 100 + PATCH: 0.16.0 -> 1600 = 0x0640) instead of the hand-written 0x03B7 (0.951), which no longer followed the releases; the former values are kept in a comment. `TRACKBOX_VERSION` (0x0127, Gleisbox 1.39) documented as information only. A unit test checks that the numbers and the string agree.
+
 ### Fixed
 - `S88_sniffer`: the comment on the contact number said 1 to 512; with a Link S88 it is 1-16, 1001..., 2001..., 3001... (up to 3496).
 
-## 0.15.0 — 2026-11-29
+## 0.15.0 — 2026-11-29 (not published, see 0.16.0)
 
 ### Added
 - Device UID on the CAN bus (`DeviceUid.h`, `TrackController::getUid()`, `setUid()`, `getUidSource()`, `setUidStorage()`). Order: UID given by the sketch, else the stored UID, else a new one made once and stored. ESP32: 0x52 followed by the last 3 bytes of the MAC address, in Preferences (`railuino` / `uid`). AVR: 0x52 followed by 24 bits made from the serial number of the chip (signature row, bytes 0x0E..0x17), or, when it has none, from noise (unconnected analog input `RAILUINO_UID_ANALOG_PIN`, timing, build date and time), in the last 8 bytes of the EEPROM (`RAILUINO_UID_EEPROM_ADDRESS`). A made UID is never in the Loc-ID range (0..0xFFFF), never 0 or 0xFFFFFFFF. Explained in `extras/UID_et_hash.md`.

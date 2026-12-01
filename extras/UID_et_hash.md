@@ -1,6 +1,6 @@
 # UID et hash de Railuino sur le bus CAN Märklin
 
-*Depuis la version 0.15.0.*
+*Depuis la version 0.16.0.*
 
 Chaque appareil branché sur le bus CAN Märklin (Gleisbox, MS2, CS2, Link S88…) a une **UID** de 32 bits, qui l'identifie, et un **hash** de 16 bits, placé dans l'identifiant de chacune de ses trames CAN. Jusqu'à la version 0.14, Railuino n'avait pas d'UID et tirait son hash au hasard. Cette page explique ce qui a changé et pourquoi.
 
@@ -16,7 +16,7 @@ Le hash règle ce problème en rendant l'identifiant propre à chaque expéditeu
 
 Un appareil qui répond à une commande met toujours **son propre** hash dans l'identifiant, jamais celui du demandeur.
 
-## Ce qui n'allait pas avant la version 0.15
+## Ce qui n'allait pas avant la version 0.16
 
 1. **Sur Uno et Mega, toutes les cartes avaient le même hash.** `random()` n'était jamais initialisé, donc il donnait la même valeur à chaque démarrage et sur toutes les cartes. Sur ESP32, `random()` utilise le générateur matériel : ce défaut n'existait pas.
 2. **Deux Railuino ne se voyaient pas.** La vérification consistait à envoyer un ping et à regarder les hashes des réponses. Mais Railuino ne répondait pas lui-même au ping.
