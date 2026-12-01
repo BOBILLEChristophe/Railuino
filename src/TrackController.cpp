@@ -891,7 +891,7 @@ void TrackController::flushAccessories()
 
 bool TrackController::setTurnout(const uint32_t address, bool straight)
 {
-    return setAccessory(address, straight ? ACC_STRAIGHT : ACC_ROUND, 1, mTurnoutPulseMs);
+    return setAccessory(address, straight ? Acc::Straight : Acc::Round, 1, mTurnoutPulseMs);
 }
 
 bool TrackController::getAccessory(const uint32_t address, uint8_t *position, uint8_t *power)
@@ -997,20 +997,24 @@ bool TrackController::getVersion(uint8_t *high, uint8_t *low)
    TrackController::handleUserCommands
 -------------------------------------------------------------------  */
 
-void TrackController::handleUserCommands(String command)
+void TrackController::handleUserCommands(const String &command)
 {
     CommandParser parser(*this);
     parser.execute(command.c_str(), mLog);
 }
 
 /* -------------------------------------------------------------------
-   TrackController::LocDataProt
+   TrackController::setLocoProtocol
 -------------------------------------------------------------------  */
 
-bool TrackController::LocDataProt(const uint32_t address, byte value) 
+bool TrackController::setLocoProtocol(const uint32_t address, uint8_t value)
 {
-	TrackMessage message = TrackMessage::make(Cmd::System, address, 6);
-    message.data[4] = 0x05;
+    TrackMessage message = TrackMessage::makeSystem(SysCmd::LocoProtocol, address, 6);
     message.data[5] = value;
     return exchangeMessage(message, message, mTimeout);
-}	
+}
+
+bool TrackController::LocDataProt(const uint32_t address, uint8_t value)
+{
+    return setLocoProtocol(address, value);
+}

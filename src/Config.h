@@ -62,6 +62,13 @@
 constexpr uint8_t CAN_RX_PIN = 22;
 constexpr uint8_t CAN_TX_PIN = 23;
 
+// Former macros (ADDR_*, DELTA*, DIR_*, ACC_*), kept for the existing
+// sketches. New code can use the typed constants of MarklinProtocol.h
+// (Marklin::Addr::MFX, Marklin::Direction::Forward, Marklin::Acc::Straight).
+// They can be left out when they collide with another library:
+//   #define RAILUINO_NO_LEGACY_MACROS   (before #include <Railuino.h>)
+#ifndef RAILUINO_NO_LEGACY_MACROS
+
 /**
  * Constants for protocol base addresses.
  */
@@ -110,5 +117,7 @@ constexpr uint8_t CAN_TX_PIN = 23;
 
 #define ACC_WHITE 3
 #define ACC_SH0 3
+
+#endif // RAILUINO_NO_LEGACY_MACROS
 
 #endif // CONFIG_H

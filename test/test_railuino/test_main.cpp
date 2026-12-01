@@ -1203,6 +1203,30 @@ void test_s88_update_reads_one_module_per_call()
     TEST_ASSERT_FALSE(none.update());
 }
 
+void test_set_loco_protocol_and_constants()
+{
+    TrackController ctrl(*bus, 0xDF24);
+    bus->onSend = [](const CanFrame &f) { // the Gleisbox echoes the command
+        CanFrame a = f;
+        a.id |= 1UL << 16;
+        bus->rx.push_back(a);
+    };
+    TEST_ASSERT_TRUE(ctrl.setLocoProtocol(0xC003, 4)); // DCC 3, long address, 126 steps
+    const CanFrame &f = bus->sent.front();
+    TEST_ASSERT_EQUAL_HEX8(0x00, commandOf(f));
+    TEST_ASSERT_EQUAL_UINT8(6, f.len);
+    const uint8_t expected[6] = {0x00, 0x00, 0xC0, 0x03, 0x05, 0x04};
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, f.data, 6);
+    TEST_ASSERT_TRUE(ctrl.LocDataProt(0xC003, 4)); // former name
+
+    // Typed constants = former macros
+    TEST_ASSERT_EQUAL_UINT8(ACC_STRAIGHT, Marklin::Acc::Straight);
+    TEST_ASSERT_EQUAL_UINT8(ACC_ROUND, Marklin::Acc::Round);
+    TEST_ASSERT_EQUAL_UINT8(ACC_YELLOW, Marklin::Acc::Yellow);
+    TEST_ASSERT_EQUAL_UINT8(ACC_WHITE, Marklin::Acc::White);
+    TEST_ASSERT_EQUAL_HEX16(ADDR_MFX, Marklin::Addr::MFX);
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -1258,5 +1282,6 @@ int main()
     RUN_TEST(test_version_macros_agree);
     RUN_TEST(test_s88_bit_time);
     RUN_TEST(test_s88_update_reads_one_module_per_call);
+    RUN_TEST(test_set_loco_protocol_and_constants);
     return UNITY_END();
 }
