@@ -17,14 +17,14 @@
 
 #include "TrackReporterS88.h"
 
-// Half period of the S88 clock, in microseconds.
-static const unsigned int TIME = 50;
-
 constexpr uint8_t TrackReporterS88::MAX_MODULES;
 constexpr uint8_t TrackReporterS88::DEFAULT_DATA_PIN;
 constexpr uint8_t TrackReporterS88::DEFAULT_CLOCK_PIN;
 constexpr uint8_t TrackReporterS88::DEFAULT_LOAD_PIN;
 constexpr uint8_t TrackReporterS88::DEFAULT_RESET_PIN;
+constexpr uint16_t TrackReporterS88::DEFAULT_BIT_TIME_US;
+constexpr uint16_t TrackReporterS88::MIN_BIT_TIME_US;
+constexpr uint16_t TrackReporterS88::MAX_BIT_TIME_US;
 
 TrackReporterS88::TrackReporterS88(uint8_t modules, uint8_t dataPin, uint8_t clockPin,
 								   uint8_t loadPin, uint8_t resetPin)
@@ -33,12 +33,22 @@ TrackReporterS88::TrackReporterS88(uint8_t modules, uint8_t dataPin, uint8_t clo
 	  mClockPin(clockPin),
 	  mLoadPin(loadPin),
 	  mResetPin(resetPin),
+	  mHalfPeriod(DEFAULT_BIT_TIME_US / 2),
 	  mSwitches{}
 {
 	pinMode(mDataPin, INPUT);
 	pinMode(mClockPin, OUTPUT);
 	pinMode(mLoadPin, OUTPUT);
 	pinMode(mResetPin, OUTPUT);
+}
+
+void TrackReporterS88::setBitTime(uint16_t microseconds)
+{
+	if (microseconds < MIN_BIT_TIME_US)
+		microseconds = MIN_BIT_TIME_US;
+	if (microseconds > MAX_BIT_TIME_US)
+		microseconds = MAX_BIT_TIME_US;
+	mHalfPeriod = microseconds / 2;
 }
 
 void TrackReporterS88::refresh()
@@ -62,20 +72,20 @@ void TrackReporterS88::refresh(uint8_t modules)
 	uint8_t myBit = 0;
 
 	digitalWrite(mLoadPin, HIGH);
-	delayMicroseconds(TIME);
+	delayMicroseconds(mHalfPeriod);
 	digitalWrite(mClockPin, HIGH);
-	delayMicroseconds(TIME);
+	delayMicroseconds(mHalfPeriod);
 	digitalWrite(mClockPin, LOW);
-	delayMicroseconds(TIME);
+	delayMicroseconds(mHalfPeriod);
 	digitalWrite(mResetPin, HIGH);
-	delayMicroseconds(TIME);
+	delayMicroseconds(mHalfPeriod);
 	digitalWrite(mResetPin, LOW);
-	delayMicroseconds(TIME);
+	delayMicroseconds(mHalfPeriod);
 	digitalWrite(mLoadPin, LOW);
 
-	delayMicroseconds(TIME / 2);
+	delayMicroseconds(mHalfPeriod / 2);
 	bitWrite(mSwitches[myByte], myBit++, digitalRead(mDataPin));
-	delayMicroseconds(TIME / 2);
+	delayMicroseconds(mHalfPeriod / 2);
 
 	// uint16_t: up to 32 modules x 16 bits = 512 bits. With uint8_t the
 	// counter overflowed at 255 and the loop never ended from 16 modules.
@@ -84,10 +94,10 @@ void TrackReporterS88::refresh(uint8_t modules)
 	for (uint16_t i = 1; i < bits; i++)
 	{
 		digitalWrite(mClockPin, HIGH);
-		delayMicroseconds(TIME);
+		delayMicroseconds(mHalfPeriod);
 		digitalWrite(mClockPin, LOW);
 
-		delayMicroseconds(TIME / 2);
+		delayMicroseconds(mHalfPeriod / 2);
 		bitWrite(mSwitches[myByte], myBit++, digitalRead(mDataPin));
 
 		if (myBit == 8)
@@ -95,7 +105,7 @@ void TrackReporterS88::refresh(uint8_t modules)
 			myByte++;
 			myBit = 0;
 		}
-		delayMicroseconds(TIME / 2);
+		delayMicroseconds(mHalfPeriod / 2);
 	}
 }
 

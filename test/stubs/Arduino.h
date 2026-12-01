@@ -26,7 +26,8 @@ extern uint32_t g_millis;      // simulated clock
 extern uint32_t g_millisStep;  // advance on each millis() call
 inline uint32_t millis() { uint32_t t = g_millis; g_millis += g_millisStep; return t; }
 inline void delay(uint32_t ms) { g_millis += ms; }
-inline void delayMicroseconds(unsigned int) {}
+extern unsigned long g_delayMicros; // total of the delayMicroseconds() calls
+inline void delayMicroseconds(unsigned int us) { g_delayMicros += us; }
 inline void yield() {}
 inline long random(long max) { return std::rand() % max; }
 

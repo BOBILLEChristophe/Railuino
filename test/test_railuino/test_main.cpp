@@ -11,6 +11,7 @@
 uint32_t g_millis = 0;
 uint32_t g_millisStep = 1;
 int g_digitalReads = 0;
+unsigned long g_delayMicros = 0;
 Print Serial;
 
 static MockCanDriver *bus;
@@ -1144,6 +1145,28 @@ void test_version_macros_agree()
     TEST_ASSERT_TRUE(RAILUINO_VERSION > 0x03B7); // above the last hand-written value (0.951)
 }
 
+void test_s88_bit_time()
+{
+    TrackReporterS88 s88(2);
+    TEST_ASSERT_EQUAL_UINT16(100, s88.getBitTime()); // default, as before
+    g_delayMicros = 0;
+    s88.refresh();
+    // Load sequence: 5 half periods; first bit: 2 quarters; then 31 bits of
+    // a half period + 2 quarters
+    TEST_ASSERT_EQUAL_UINT32(5 * 50 + 50 + 31 * 100, g_delayMicros);
+
+    s88.setBitTime(300);
+    TEST_ASSERT_EQUAL_UINT16(300, s88.getBitTime());
+    g_delayMicros = 0;
+    s88.refresh();
+    TEST_ASSERT_EQUAL_UINT32(5 * 150 + 150 + 31 * 300, g_delayMicros);
+
+    s88.setBitTime(5); // limits
+    TEST_ASSERT_EQUAL_UINT16(20, s88.getBitTime());
+    s88.setBitTime(60000);
+    TEST_ASSERT_EQUAL_UINT16(2000, s88.getBitTime());
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -1197,5 +1220,6 @@ int main()
     RUN_TEST(test_collision_found_later_except_in_streams);
     RUN_TEST(test_ping_is_answered_with_the_uid);
     RUN_TEST(test_version_macros_agree);
+    RUN_TEST(test_s88_bit_time);
     return UNITY_END();
 }

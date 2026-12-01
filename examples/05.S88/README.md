@@ -56,6 +56,10 @@ Ce dossier contient des exemples complémentaires pour la gestion de la rétrosi
 
 > ⚠️ **Voltage Level Warning (ESP32) :** Classic Märklin S88 modules operate at **5 V**, whereas ESP32 GPIOs are **3.3 V** tolerant only. Use a level shifter (or a voltage divider on the `DATA` line from S88 to `GPIO 33`) when powering S88 modules at 5 V with an ESP32.  
 > ⚠️ **Attention aux niveaux logiques (ESP32) :** Les modules S88 classiques fonctionnent en **5 V**, alors que les broches de l'ESP32 sont en **3,3 V**. Utilisez un adaptateur de niveau logique (ou un pont diviseur sur la ligne `DATA` entre le S88 et `GPIO 33`) si vos modules S88 sont alimentés en 5 V avec un ESP32.
+> ⚠️ **12 V S88-N modules:** with modules supplied with 12 V, a level shifter is needed in both directions with any board (ESP32, Uno or Mega): `DATA` must not bring 12 V to the board, and a 3.3 V or 5 V `CLOCK` / `LOAD` / `RESET` is too low for CMOS circuits supplied with 12 V.  
+> ⚠️ **Modules S88-N en 12 V :** avec des modules alimentés en 12 V, un adaptateur de niveau est nécessaire dans les deux sens, quelle que soit la carte (ESP32, Uno ou Mega) : `DATA` ne doit pas amener 12 V sur la carte, et des signaux `CLOCK` / `LOAD` / `RESET` en 3,3 V ou 5 V sont trop faibles pour des circuits CMOS alimentés en 12 V.
+
+> **S88 bus speed / Vitesse du bus S88:** `reporter.setBitTime(200);` slows the bus down (one bit every 200 µs instead of 100 µs) for long cables. / ralentit le bus (un bit toutes les 200 µs au lieu de 100 µs) pour des câbles longs.
 
 ---
 
