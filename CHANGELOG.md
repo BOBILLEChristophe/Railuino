@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.17.0 — 2026-12-01
 
 ### Added
 - `LinkS88`: a Link S88 (Märklin L88, 60883) without a Central Station. Finds it (bootloader query and ping), wakes it up if it sleeps (0x1B E4, 0x1B 11, identifier 0x0C, as a Central Station does), reads the descriptions of its settings (command 0x1D: name, list or slider, limits, unit, current value; texts kept on ESP32 only, `RAILUINO_LINKS88_TEXTS`), changes them with `setChannel()` (system 0x0B, answer accepted / refused), decodes its contact events (`onContact()`: identifier, contact, state, duration of the former state in 10 ms) and notices when it disappears. Robust to what the L88 does just after being powered (bench tests): the descriptions are read 5 s after its first answer (`SETTLE_MS`), each one twice and kept only when both copies match (`setVerify()`, default on), packets placed by their number (0x0301…), and answers to older requests or with a missing packet are dropped. Constants for the 12 channels of firmware 1.0; helpers `busOf()`, `moduleOf()`, `inputOf()`. Everything runs in `ctrl.poll()`, without blocking. Checked against frames recorded on a real L88 (unit tests).

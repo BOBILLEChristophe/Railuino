@@ -30,9 +30,9 @@
  * three numbers and the string agree).
  */
 #define RAILUINO_VERSION_MAJOR 0
-#define RAILUINO_VERSION_MINOR 16
+#define RAILUINO_VERSION_MINOR 17
 #define RAILUINO_VERSION_PATCH 0
-#define RAILUINO_VERSION_STRING "0.16.0"
+#define RAILUINO_VERSION_STRING "0.17.0"
 
 /**
  * Historical numeric version, kept for the sketches that compare it.
