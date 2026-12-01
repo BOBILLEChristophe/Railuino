@@ -81,6 +81,7 @@ TrackReporterS88 reporter(S88_MODULES, S88_DATA, S88_CLOCK, S88_LOAD, S88_RESET)
 // Mémorisation de l'état précédent : 2 octets (16 bits) par module S88
 uint8_t prevBytes[S88_MODULES * 2] = { 0 };
 uint32_t lastScanMs = 0;
+bool scanning = false; // a reading with reporter.update() is in progress
 
 // ============================================================================
 // SEND ONE S88 EVENT FRAME (COMMAND 0x11) ON THE CAN BUS
@@ -166,13 +167,15 @@ void onCanMessage(const TrackMessage &m, void *)
 }
 
 // ============================================================================
-// SCAN S88 CHAIN AND DETECT CHANGED CONTACTS
-// SCRUTATION DE LA CHAÎNE S88 ET DÉTECTION DES CHANGEMENTS D'ÉTAT
+// REPORT THE CONTACTS THAT CHANGED (after a complete reading)
+// SIGNALEMENT DES CONTACTS QUI ONT CHANGÉ (après une lecture complète)
 // ============================================================================
-void scanS88()
+// FR : compare la dernière lecture complète du S88 à la précédente et envoie
+//      un événement S88 sur le CAN pour chaque contact qui a changé.
+// EN : compares the last complete S88 reading with the previous one and
+//      sends an S88 event on the CAN bus for each contact that changed.
+void reportChanges()
 {
-  reporter.refresh(S88_MODULES);
-
   const uint8_t byteCount = S88_MODULES * 2;
   for (uint8_t byteIdx = 0; byteIdx < byteCount; byteIdx++)
   {
@@ -224,7 +227,9 @@ void setup()
 
   // Initial read so already-occupied tracks are reported at boot
   // Lecture initiale pour signaler dès le démarrage les cantons déjà occupés
-  scanS88();
+  // (blocking reading once at start, before the CAN traffic matters)
+  reporter.refresh();
+  reportChanges();
 
   Serial.println(F("READY;S88-to-CAN-Bridge"));
 }
@@ -238,9 +243,19 @@ void loop()
   // Non-blocking periodic scan of the S88 shift registers
   // Scrutation périodique non-bloquante des registres à décalage S88
   const uint32_t now = millis();
-  if (now - lastScanMs >= S88_POLL_INTERVAL_MS)
+  if (!scanning && now - lastScanMs >= S88_POLL_INTERVAL_MS)
   {
     lastScanMs = now;
-    scanS88();
+    scanning = true; // a new reading of the chain starts
+  }
+
+  // EN: one module (16 contacts) per turn of loop(): ctrl.poll() keeps
+  //     handling the CAN frames between two modules, even with 32 modules.
+  // FR : un module (16 contacts) par tour de loop() : ctrl.poll() continue à
+  //      traiter les trames CAN entre deux modules, même avec 32 modules.
+  if (scanning && reporter.update())
+  {
+    scanning = false; // whole chain read
+    reportChanges();
   }
 }
