@@ -39,6 +39,25 @@ class MfxRegistry;
  */
 typedef void (*TrackMessageHandler)(const TrackMessage &message, void *context);
 
+/**
+ * A module that follows the bus through a TrackController (LinkS88...):
+ * handle() receives every message that is not an awaited answer, as the
+ * onMessage() handler does, and service() is called by poll(). Register
+ * it with TrackController::addListener(). handle() must not call the
+ * TrackController methods that wait for an answer.
+ */
+class TrackListener
+{
+public:
+  virtual void handle(const TrackMessage &message) = 0;
+  virtual void service() {}
+
+protected:
+  // Not virtual on purpose (see CanDriver): listeners are never deleted
+  // through a TrackListener pointer.
+  ~TrackListener() = default;
+};
+
 // ===================================================================
 // === TrackController ===============================================
 // ===================================================================
@@ -132,6 +151,12 @@ private:
    * MFX table fed with the received messages (nullptr: none).
    */
   MfxRegistry *mMfx;
+
+  /**
+   * Modules fed with the received messages (addListener()).
+   */
+  static const uint8_t MAX_LISTENERS = 4;
+  TrackListener *mListeners[MAX_LISTENERS];
 
   /**
    * Whether setPower(true) sends the MFX re-registration counter.
@@ -347,6 +372,14 @@ public:
    * message, and poll() also runs its state machine.
    */
   void setMfxRegistry(MfxRegistry *registry);
+
+  /**
+   * Adds a module that receives the messages and is serviced by poll()
+   * (LinkS88::begin() calls it). At most 4. Returns false if the list is
+   * full; adding the same module twice does nothing.
+   */
+  bool addListener(TrackListener *listener);
+  void removeListener(TrackListener *listener);
 
   /**
    * Since 0.13, setPower(true) no longer sends the MFX re-registration

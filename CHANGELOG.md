@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Added
+- `LinkS88`: a Link S88 (Märklin L88, 60883) without a Central Station. Finds it (bootloader query and ping), wakes it up if it sleeps (0x1B E4, 0x1B 11, identifier 0x0C, as a Central Station does), reads the descriptions of its settings (command 0x1D: name, list or slider, limits, unit, current value; texts kept on ESP32 only, `RAILUINO_LINKS88_TEXTS`), changes them with `setChannel()` (system 0x0B, answer accepted / refused), decodes its contact events (`onContact()`: identifier, contact, state, duration of the former state in 10 ms) and notices when it disappears. Constants for the 12 channels of firmware 1.0; helpers `busOf()`, `moduleOf()`, `inputOf()`. Everything runs in `ctrl.poll()`, without blocking. Checked against frames recorded on a real L88 (unit tests).
+- `TrackListener` and `TrackController::addListener()` / `removeListener()`: modules that receive the messages and are serviced by `poll()` (up to 4).
+- Example `05.S88/L88-Config` (ESP32, Uno, Mega): finds, sets and reads a Link S88.
 - `MarklinProtocol.h`: commands `S88Poll` (0x10) and `ConfigData` (0x20); system sub-commands `LocoCycleEnd`, `LocoProtocol`, `AccessoryTime`, `MfxFastRead`, `Overload`, `Status`, `Identifier`, `MfxSeek`, `Reset`; accessory positions `Marklin::Acc`; device types `TrackFormatProcessor`, `Connect6021`, `MS2`, `Wireless`, `CS2Master` (CS2 CAN protocol 2.0, tables of chapter 1).
 - `TrackReporterS88::setBitTime()` / `getBitTime()`: time of one bit on the S88 bus (default 100 us, as before; 20 to 1000 us, as the Link S88), to slow the bus down for long cables.
 - `TrackReporterS88::update()`: non-blocking reading, one module (16 bits) per call, `true` when the whole chain has been read; `getValue()` / `getByte()` give the former values until then, then the new ones all at once. `refresh()` stays, blocking (about 55 ms for 32 modules at 100 us per bit, during which `ctrl.poll()` does not run).
