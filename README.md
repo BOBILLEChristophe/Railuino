@@ -141,7 +141,7 @@ Voir `examples/03.Mfx`.
 
 ## Link S88 (L88) sans Central Station
 
-`LinkS88` utilise un Link S88 (Märklin L88, 60883) sans centrale Märklin : il le trouve sur le bus CAN, le réveille s'il dort, lit la description de ses réglages (nombre de modules sur chaque bus, cycles, temps de bit…), les modifie, et décode ses contacts (1-16 : entrées du L88, 1001… bus 1, 2001… bus 2, 3001… bus 3). Tout se passe dans `ctrl.poll()`, sans bloquer.
+`LinkS88` utilise un Link S88 (Märklin L88, 60883) sans centrale Märklin : il le trouve sur le bus CAN, le réveille s'il dort, lit la description de ses réglages (nombre de modules sur chaque bus, cycles, temps de bit…), les modifie, et décode ses contacts (1-16 : entrées du L88, 1001… bus 1, 2001… bus 2, 3001… bus 3). Tout se passe dans `ctrl.poll()`, sans bloquer. Les réglages sont lus 5 s après la première réponse du L88 (il lui faut ce temps après sa mise sous tension), chacun deux fois : une description n'est gardée que si les deux copies sont identiques.
 
 ```cpp
 LinkS88 l88(ctrl);

@@ -33,6 +33,15 @@ namespace
   // Wake-up codes of the bootloader command (as a Central Station does)
   const uint8_t WAKE_E4 = 0xE4;
   const uint8_t WAKE_11 = 0x11;
+
+  // FNV-1a, to compare the two copies of a description
+  uint32_t checksum(const uint8_t *p, uint16_t n)
+  {
+    uint32_t h = 2166136261UL;
+    for (uint16_t i = 0; i < n; i++)
+      h = (h ^ p[i]) * 16777619UL;
+    return h;
+  }
 }
 
 LinkS88::LinkS88(TrackController &controller) : mCtrl(controller)
@@ -103,6 +112,7 @@ void LinkS88::ask(uint8_t index)
   mReadIndex = index;
   mReadAskedMs = millis();
   mBufLen = 0;
+  mPackets = 0;
   send(Cmd::StatusData, false, mUid, &index, 1);
 }
 
@@ -125,6 +135,56 @@ void LinkS88::describe()
   mDescribed = false;
   mReading = false;
   mReadTries = 0;
+}
+
+// End frame of a description: keeps it if all its packets arrived (and,
+// with verify, if it matches the previous copy), then asks the next one.
+void LinkS88::packetsDone(uint8_t index, uint8_t count)
+{
+  const uint64_t all = count >= 64 ? ~0ULL : ((1ULL << count) - 1);
+  if (count == 0 || count > MAX_PACKETS || mPackets != all)
+  {
+    // Packets lost, or mixed with an answer to an older request: again
+    if (++mReadTries >= DESCRIPTION_TRIES)
+    {
+      mReading = false; // tried again after SEARCH_MS
+      mReadAskedMs = millis();
+    }
+    else
+      ask(index);
+    return;
+  }
+  mBufLen = static_cast<uint16_t>(count) * 8;
+  if (mVerify)
+  {
+    const uint32_t sum = checksum(mBuf, mBufLen);
+    if (!mHaveCopy || sum != mCopySum)
+    {
+      if (mHaveCopy && ++mVerifyTries >= VERIFY_TRIES)
+      {
+        mReading = false; // tried again after SEARCH_MS
+        mReadTries = DESCRIPTION_TRIES;
+        mReadAskedMs = millis();
+        return;
+      }
+      mHaveCopy = true;
+      mCopySum = sum;
+      ask(index); // the second copy
+      return;
+    }
+  }
+  decode(index);
+  mReadTries = 0;
+  mVerifyTries = 0;
+  mHaveCopy = false;
+  const uint8_t next = index + 1;
+  if (mDescriptions != 0 && next < mDescriptions)
+    ask(next);
+  else
+  {
+    mReading = false;
+    mDescribed = mDescriptions != 0;
+  }
 }
 
 void LinkS88::lost()
@@ -200,10 +260,13 @@ void LinkS88::service()
 
   // Descriptions
   if (mPresent && !mDescribed && mAutoDescribe && !mReading &&
+      now - mPresentSinceMs >= SETTLE_MS &&
       (mReadTries == 0 || now - mReadAskedMs >= SEARCH_MS))
   {
     mReading = true;
     mReadTries = 0;
+    mVerifyTries = 0;
+    mHaveCopy = false;
     mDescriptions = 0;
     ask(0);
   }
@@ -248,6 +311,8 @@ void LinkS88::handle(const TrackMessage &m)
         if (!mDeviceIdSure)
           mDeviceId = mIdentifier != 0 ? mIdentifier : static_cast<uint16_t>(uid & 0xFF);
       }
+      if (!mPresent)
+        mPresentSinceMs = millis(); // just found, or back: let it settle
       mPresent = true;
       mVersionMajor = m.data[4];
       mVersionMinor = m.data[5];
@@ -279,23 +344,23 @@ void LinkS88::handle(const TrackMessage &m)
       break;
     if (m.length == 8)
     {
-      // A packet of the description (packet number in the hash field)
-      for (uint8_t i = 0; i < 8 && mBufLen < sizeof(mBuf); i++)
-        mBuf[mBufLen++] = m.data[i];
-    }
-    else if (m.length >= 5 && uid == mUid && m.data[4] == mReadIndex)
-    {
-      // End of the description: UID, index, number of packets
-      decode(mReadIndex);
-      mReadTries = 0;
-      const uint8_t next = mReadIndex + 1;
-      if (mDescriptions != 0 && next < mDescriptions)
-        ask(next);
-      else
+      // A packet of the description: its number (1, 2...) is in the hash
+      // field (0x0301, 0x0302...). Put at its place, whatever the order.
+      const uint16_t n = static_cast<uint16_t>(m.hash - 0x0300);
+      if (n >= 1 && n <= MAX_PACKETS)
       {
-        mReading = false;
-        mDescribed = mDescriptions != 0;
+        for (uint8_t i = 0; i < 8; i++)
+          mBuf[(n - 1) * 8 + i] = m.data[i];
+        mPackets |= 1ULL << (n - 1);
       }
+    }
+    else if (m.length >= 5 && uid == mUid)
+    {
+      // End of a description: UID, index, number of packets
+      if (m.data[4] == mReadIndex && m.length >= 6)
+        packetsDone(mReadIndex, m.data[5]);
+      else
+        mPackets = 0; // end of an answer to an older request: forget its packets
     }
     break;
 

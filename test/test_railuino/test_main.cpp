@@ -1332,6 +1332,11 @@ void test_link_s88_reads_its_settings_and_changes_one()
     TEST_ASSERT_EQUAL_HEX32(0x53388A8AUL, l88.uid());
     TEST_ASSERT_EQUAL_UINT8(1, l88.versionMajor());
 
+    // Nothing asked before SETTLE_MS: the L88 may have just been powered
+    ctrl.poll();
+    TEST_ASSERT_TRUE(lastSent(0x1D) == nullptr);
+    g_millis += LinkS88::SETTLE_MS;
+
     // Asks description 0 (UID + index 0)
     ctrl.poll();
     const CanFrame *ask = lastSent(0x1D);
@@ -1339,13 +1344,22 @@ void test_link_s88_reads_its_settings_and_changes_one()
     const uint8_t ask0[5] = {0x53, 0x38, 0x8A, 0x8A, 0x00};
     TEST_ASSERT_EQUAL_HEX8_ARRAY(ask0, ask->data, 5);
 
+    // Each description is read twice (verify): kept when both copies match
     l88Description0(2); // 2 settings instead of 12, to keep the test short
+    ctrl.poll();
+    TEST_ASSERT_EQUAL_HEX8(0, lastSent(0x1D)->data[4]); // the second copy
+    TEST_ASSERT_EQUAL_UINT32(0, l88.serialNumber());
+    l88Description0(2);
     ctrl.poll();
     TEST_ASSERT_EQUAL_UINT32(0x528A, l88.serialNumber());
     TEST_ASSERT_EQUAL_STRING("60883", l88.article());
     TEST_ASSERT_EQUAL_HEX8(1, lastSent(0x1D)->data[4]); // then description 1
 
     l88Description1();
+    ctrl.poll();
+    l88Description1();
+    ctrl.poll();
+    l88Description2();
     ctrl.poll();
     l88Description2();
     ctrl.poll();
@@ -1383,6 +1397,71 @@ void test_link_s88_reads_its_settings_and_changes_one()
     ctrl.poll();
     TEST_ASSERT_EQUAL_INT(1, l88.channelResult(LinkS88::BUS1_CYCLE));
     TEST_ASSERT_EQUAL_UINT16(50, l88.findChannel(LinkS88::BUS1_CYCLE)->value);
+}
+
+// What was seen on the bench, just after the L88 was plugged in again:
+// late duplicate answers, packets of one frame shifted by one byte.
+void test_link_s88_rejects_damaged_or_mixed_descriptions()
+{
+    TrackController ctrl(*bus, 0xDF24);
+    LinkS88 l88(ctrl);
+    l88.begin();
+    ctrl.poll();
+    bus->rx.push_back(answer(0x18, {0x53, 0x38, 0x8A, 0x8A, 0x01, 0x00, 0x00, 0x40}, 0xCF32));
+    ctrl.poll();
+    g_millis += LinkS88::SETTLE_MS;
+    ctrl.poll(); // asks description 0
+    l88Description0(1);
+    ctrl.poll();
+    l88Description0(1);
+    ctrl.poll(); // description 0 kept, asks description 1
+
+    // A late copy of description 0 arrives first: its end frame (index 0)
+    // makes its packets forgotten
+    l88Description0(1);
+    ctrl.poll();
+    TEST_ASSERT_EQUAL_UINT8(0, l88.channelCount());
+
+    // Description 1 with packet 3 shifted by one byte ("g 1 - 16" -> "6ng 1 - 1")
+    bus->rx.push_back(answer(0x1D, {0x01, 0x01, 0x02, 0x00, 0, 0, 0, 0}, 0x0301));
+    bus->rx.push_back(answer(0x1D, {0x41, 0x75, 0x73, 0x77, 0x65, 0x72, 0x74, 0x75}, 0x0302));
+    bus->rx.push_back(answer(0x1D, {0x31, 0x6E, 0x67, 0x20, 0x31, 0x20, 0x2D, 0x20}, 0x0303));
+    bus->rx.push_back(answer(0x1D, {0x36, 0x00, 0x45, 0x69, 0x6E, 0x7A, 0x65, 0x6C}, 0x0304));
+    bus->rx.push_back(answer(0x1D, {0x6E, 0x00, 0x54, 0x61, 0x73, 0x74, 0x61, 0x74}, 0x0305));
+    bus->rx.push_back(answer(0x1D, {0x75, 0x72, 0x6D, 0x61, 0x74, 0x72, 0x69, 0x78}, 0x0306));
+    bus->rx.push_back(answer(0x1D, {0, 0, 0, 0, 0, 0, 0, 0}, 0x0307));
+    bus->rx.push_back(answer(0x1D, {0x53, 0x38, 0x8A, 0x8A, 0x01, 0x07}, 0xCF32));
+    ctrl.poll();
+    // Then a right copy: different from the damaged one, not kept yet
+    l88Description1();
+    ctrl.poll();
+    TEST_ASSERT_FALSE(l88.described());
+
+    // A packet missing (packet 5): not kept either
+    bus->rx.push_back(answer(0x1D, {0x01, 0x01, 0x02, 0x00, 0, 0, 0, 0}, 0x0301));
+    bus->rx.push_back(answer(0x1D, {0x41, 0x75, 0x73, 0x77, 0x65, 0x72, 0x74, 0x75}, 0x0302));
+    bus->rx.push_back(answer(0x1D, {0x6E, 0x67, 0x20, 0x31, 0x20, 0x2D, 0x20, 0x31}, 0x0303));
+    bus->rx.push_back(answer(0x1D, {0x36, 0x00, 0x45, 0x69, 0x6E, 0x7A, 0x65, 0x6C}, 0x0304));
+    bus->rx.push_back(answer(0x1D, {0x75, 0x72, 0x6D, 0x61, 0x74, 0x72, 0x69, 0x78}, 0x0306));
+    bus->rx.push_back(answer(0x1D, {0, 0, 0, 0, 0, 0, 0, 0}, 0x0307));
+    bus->rx.push_back(answer(0x1D, {0x53, 0x38, 0x8A, 0x8A, 0x01, 0x07}, 0xCF32));
+    ctrl.poll();
+    TEST_ASSERT_FALSE(l88.described());
+
+    // Packets out of order, same content as the right copy: kept
+    bus->rx.push_back(answer(0x1D, {0, 0, 0, 0, 0, 0, 0, 0}, 0x0307));
+    bus->rx.push_back(answer(0x1D, {0x6E, 0x67, 0x20, 0x31, 0x20, 0x2D, 0x20, 0x31}, 0x0303));
+    bus->rx.push_back(answer(0x1D, {0x01, 0x01, 0x02, 0x00, 0, 0, 0, 0}, 0x0301));
+    bus->rx.push_back(answer(0x1D, {0x41, 0x75, 0x73, 0x77, 0x65, 0x72, 0x74, 0x75}, 0x0302));
+    bus->rx.push_back(answer(0x1D, {0x36, 0x00, 0x45, 0x69, 0x6E, 0x7A, 0x65, 0x6C}, 0x0304));
+    bus->rx.push_back(answer(0x1D, {0x6E, 0x00, 0x54, 0x61, 0x73, 0x74, 0x61, 0x74}, 0x0305));
+    bus->rx.push_back(answer(0x1D, {0x75, 0x72, 0x6D, 0x61, 0x74, 0x72, 0x69, 0x78}, 0x0306));
+    bus->rx.push_back(answer(0x1D, {0x53, 0x38, 0x8A, 0x8A, 0x01, 0x07}, 0xCF32));
+    ctrl.poll();
+    TEST_ASSERT_TRUE(l88.described());
+    const LinkS88::Channel *mode = l88.findChannel(LinkS88::INPUT_MODE);
+    TEST_ASSERT_TRUE(mode != nullptr);
+    TEST_ASSERT_EQUAL_STRING("Auswertung 1 - 16", mode->label);
 }
 
 void test_link_s88_contacts_and_absence()
@@ -1482,6 +1561,7 @@ int main()
     RUN_TEST(test_set_loco_protocol_and_constants);
     RUN_TEST(test_link_s88_wakes_up_a_sleeping_l88);
     RUN_TEST(test_link_s88_reads_its_settings_and_changes_one);
+    RUN_TEST(test_link_s88_rejects_damaged_or_mixed_descriptions);
     RUN_TEST(test_link_s88_contacts_and_absence);
     return UNITY_END();
 }

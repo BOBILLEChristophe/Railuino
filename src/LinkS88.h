@@ -47,7 +47,13 @@
  *     instance to keep the number of a replaced L88.
  *   - It describes its settings itself (command 0x1D, descriptions 1 to
  *     12 on firmware 1.0): name, list or slider, limits, unit, current
- *     value. They are read automatically once it is found.
+ *     value. They are read automatically once it is found, SETTLE_MS (5 s)
+ *     after its first answer: just after being powered, the L88 answers
+ *     the ping but sends its descriptions late, several times (one per
+ *     request repeated), and once sent a wrong value. Each description is
+ *     read twice and kept only when both copies match (setVerify()); its
+ *     packets are put in place by their number, and a description with a
+ *     missing packet is read again.
  *   - A setting is changed by the system command 0x0B (channel, 16-bit
  *     value); the L88 answers 1 (accepted) or 0 (refused) and keeps it
  *     after a power cut.
@@ -147,9 +153,18 @@ public:
   void setIdentifier(uint16_t identifier) { mIdentifier = identifier; }
 
   /**
-   * Reads the descriptions as soon as the L88 is found (default true).
+   * Reads the descriptions as soon as the L88 is found (default true),
+   * SETTLE_MS after its first answer.
    */
   void setAutoDescribe(bool on) { mAutoDescribe = on; }
+
+  /**
+   * Reads each description twice and keeps it only when both copies are
+   * identical (default true). Costs about one second more at start-up,
+   * and protects the settings from a frame damaged on the bus (seen once
+   * on an ESP32 just after the L88 was plugged in).
+   */
+  void setVerify(bool on) { mVerify = on; }
 
   void onContact(ContactHandler handler, void *context = nullptr);
   void onChannelResult(ChannelHandler handler, void *context = nullptr);
@@ -224,8 +239,10 @@ public:
   static const uint16_t SEARCH_MS = 3000;     ///< search while absent
   static const uint16_t PRESENCE_MS = 10000;  ///< ping while present
   static const uint8_t LOST_PINGS = 3;        ///< unanswered pings: absent
+  static const uint16_t SETTLE_MS = 5000;     ///< after the first answer, before the descriptions
   static const uint16_t DESCRIPTION_MS = 500; ///< answer to a description request
-  static const uint8_t DESCRIPTION_TRIES = 3;
+  static const uint8_t DESCRIPTION_TRIES = 3; ///< requests without a valid answer
+  static const uint8_t VERIFY_TRIES = 4;      ///< valid copies that did not match
   static const uint8_t FRAME_GAP_MS = 10;     ///< between the frames of the wake-up
 
 private:
@@ -233,6 +250,7 @@ private:
   uint32_t mWantedUid = 0;
   uint16_t mIdentifier = 0;
   bool mAutoDescribe = true;
+  bool mVerify = true;
 
   bool mPresent = false;
   bool mDescribed = false;
@@ -253,6 +271,7 @@ private:
   // Search and presence
   uint32_t mLastSearchMs = 0;
   uint32_t mLastAnswerMs = 0;
+  uint32_t mPresentSinceMs = 0;
   bool mStarted = false;
 
   // Wake-up: frames sent FRAME_GAP_MS apart by service()
@@ -264,13 +283,18 @@ private:
   bool mReading = false;
   uint8_t mReadIndex = 0;
   uint8_t mReadTries = 0;
+  uint8_t mVerifyTries = 0;
   uint32_t mReadAskedMs = 0;
+  uint32_t mCopySum = 0;   ///< checksum of the first valid copy (verify)
+  bool mHaveCopy = false;
 #if defined(ARDUINO_ARCH_AVR)
   uint8_t mBuf[128];
 #else
   uint8_t mBuf[512];
 #endif
   uint16_t mBufLen = 0;
+  static const uint8_t MAX_PACKETS = sizeof(mBuf) / 8;
+  uint64_t mPackets = 0; ///< packets received (bit n-1 for packet n)
 
   ContactHandler mContactHandler = nullptr;
   void *mContactContext = nullptr;
@@ -280,6 +304,7 @@ private:
   void send(uint8_t command, bool response, uint32_t uid, const uint8_t *rest, uint8_t n);
   void startWakeUp(uint32_t uid);
   void ask(uint8_t index);
+  void packetsDone(uint8_t index, uint8_t count);
   void decode(uint8_t index);
   void lost();
   uint16_t takeString(uint16_t pos, char *out, uint8_t size) const;
