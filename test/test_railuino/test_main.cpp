@@ -1203,6 +1203,306 @@ void test_s88_update_reads_one_module_per_call()
     TEST_ASSERT_FALSE(none.update());
 }
 
+void test_set_loco_protocol_and_constants()
+{
+    TrackController ctrl(*bus, 0xDF24);
+    bus->onSend = [](const CanFrame &f) { // the Gleisbox echoes the command
+        CanFrame a = f;
+        a.id |= 1UL << 16;
+        bus->rx.push_back(a);
+    };
+    TEST_ASSERT_TRUE(ctrl.setLocoProtocol(0xC003, 4)); // DCC 3, long address, 126 steps
+    const CanFrame &f = bus->sent.front();
+    TEST_ASSERT_EQUAL_HEX8(0x00, commandOf(f));
+    TEST_ASSERT_EQUAL_UINT8(6, f.len);
+    const uint8_t expected[6] = {0x00, 0x00, 0xC0, 0x03, 0x05, 0x04};
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, f.data, 6);
+    TEST_ASSERT_TRUE(ctrl.LocDataProt(0xC003, 4)); // former name
+
+    // Typed constants = former macros
+    TEST_ASSERT_EQUAL_UINT8(ACC_STRAIGHT, Marklin::Acc::Straight);
+    TEST_ASSERT_EQUAL_UINT8(ACC_ROUND, Marklin::Acc::Round);
+    TEST_ASSERT_EQUAL_UINT8(ACC_YELLOW, Marklin::Acc::Yellow);
+    TEST_ASSERT_EQUAL_UINT8(ACC_WHITE, Marklin::Acc::White);
+    TEST_ASSERT_EQUAL_HEX16(ADDR_MFX, Marklin::Addr::MFX);
+}
+
+// ---------------------------------------------------------------- LinkS88
+// Frames recorded on a real Link S88 60883 (UID 53388A8A, firmware 1.0).
+
+static void l88Description0(uint8_t settings)
+{
+    bus->rx.push_back(answer(0x1D, {0x00, settings, 0, 0, 0, 0, 0x52, 0x8A}, 0x0301));
+    bus->rx.push_back(answer(0x1D, {'6', '0', '8', '8', '3', 0, 0, 0}, 0x0302));
+    bus->rx.push_back(answer(0x1D, {'L', 'i', 'n', 'k', ' ', 'S', '8', '8'}, 0x0303));
+    bus->rx.push_back(answer(0x1D, {0, 0, 0, 0, 0, 0, 0, 0}, 0x0304));
+    bus->rx.push_back(answer(0x1D, {0x53, 0x38, 0x8A, 0x8A, 0x00, 0x04}, 0xCF32));
+}
+
+static void l88Description1()
+{
+    bus->rx.push_back(answer(0x1D, {0x01, 0x01, 0x02, 0x00, 0, 0, 0, 0}, 0x0301));
+    bus->rx.push_back(answer(0x1D, {0x41, 0x75, 0x73, 0x77, 0x65, 0x72, 0x74, 0x75}, 0x0302));
+    bus->rx.push_back(answer(0x1D, {0x6E, 0x67, 0x20, 0x31, 0x20, 0x2D, 0x20, 0x31}, 0x0303));
+    bus->rx.push_back(answer(0x1D, {0x36, 0x00, 0x45, 0x69, 0x6E, 0x7A, 0x65, 0x6C}, 0x0304));
+    bus->rx.push_back(answer(0x1D, {0x6E, 0x00, 0x54, 0x61, 0x73, 0x74, 0x61, 0x74}, 0x0305));
+    bus->rx.push_back(answer(0x1D, {0x75, 0x72, 0x6D, 0x61, 0x74, 0x72, 0x69, 0x78}, 0x0306));
+    bus->rx.push_back(answer(0x1D, {0, 0, 0, 0, 0, 0, 0, 0}, 0x0307));
+    bus->rx.push_back(answer(0x1D, {0x53, 0x38, 0x8A, 0x8A, 0x01, 0x07}, 0xCF32));
+}
+
+static void l88Description2() // "Zykluszeit Bus 1 (RJ45-1)" given as index 2
+{
+    bus->rx.push_back(answer(0x1D, {0x05, 0x02, 0x00, 0x0A, 0x03, 0xE8, 0x00, 0x64}, 0x0301));
+    bus->rx.push_back(answer(0x1D, {0x5A, 0x79, 0x6B, 0x6C, 0x75, 0x73, 0x7A, 0x65}, 0x0302));
+    bus->rx.push_back(answer(0x1D, {0x69, 0x74, 0x20, 0x42, 0x75, 0x73, 0x20, 0x31}, 0x0303));
+    bus->rx.push_back(answer(0x1D, {0x20, 0x28, 0x52, 0x4A, 0x34, 0x35, 0x2D, 0x31}, 0x0304));
+    bus->rx.push_back(answer(0x1D, {0x29, 0x00, 0x31, 0x30, 0x00, 0x31, 0x30, 0x30}, 0x0305));
+    bus->rx.push_back(answer(0x1D, {0x30, 0x00, 0x6D, 0x73, 0x00, 0x00, 0x00, 0x00}, 0x0306));
+    bus->rx.push_back(answer(0x1D, {0x53, 0x38, 0x8A, 0x8A, 0x02, 0x06}, 0xCF32));
+}
+
+static const CanFrame *lastSent(uint8_t cmd)
+{
+    for (size_t i = bus->sent.size(); i > 0; i--)
+        if (commandOf(bus->sent[i - 1]) == cmd)
+            return &bus->sent[i - 1];
+    return nullptr;
+}
+
+static uint16_t g_contact;
+static bool g_occupied;
+static uint16_t g_duration;
+static uint16_t g_device;
+static int g_contacts;
+
+static void onL88Contact(uint16_t device, uint16_t contact, bool occupied, uint16_t duration, void *)
+{
+    g_device = device;
+    g_contact = contact;
+    g_occupied = occupied;
+    g_duration = duration;
+    g_contacts++;
+}
+
+void test_link_s88_wakes_up_a_sleeping_l88()
+{
+    TrackController ctrl(*bus, 0xDF24);
+    LinkS88 l88(ctrl);
+    TEST_ASSERT_TRUE(l88.begin());
+    ctrl.poll();
+    // Search: empty bootloader query and ping
+    TEST_ASSERT_EQUAL_INT(1, bus->countSent(0x1B));
+    TEST_ASSERT_EQUAL_INT(1, bus->countSent(0x18));
+    TEST_ASSERT_EQUAL_UINT8(0, lastSent(0x1B)->len);
+
+    // Sleeping L88: it answers the bootloader query only
+    bus->sent.clear();
+    bus->rx.push_back(answer(0x1B, {0x53, 0x38, 0x8A, 0x8A, 0x00, 0x00, 0x00, 0x40}, 0xCF32));
+    for (int i = 0; i < 10; i++)
+    {
+        ctrl.poll();
+        g_millis += 10;
+    }
+    // 0x1B UID E4, 0x1B UID 11, system (response bit) UID 0C 00 8A, ping
+    TEST_ASSERT_EQUAL_size_t(4, bus->sent.size());
+    const uint8_t e4[5] = {0x53, 0x38, 0x8A, 0x8A, 0xE4};
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(e4, bus->sent[0].data, 5);
+    const uint8_t x11[5] = {0x53, 0x38, 0x8A, 0x8A, 0x11};
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(x11, bus->sent[1].data, 5);
+    TEST_ASSERT_EQUAL_HEX32(0x00010000UL | 0xDF24, bus->sent[2].id); // response bit set
+    const uint8_t ident[7] = {0x53, 0x38, 0x8A, 0x8A, 0x0C, 0x00, 0x8A};
+    TEST_ASSERT_EQUAL_UINT8(7, bus->sent[2].len);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(ident, bus->sent[2].data, 7);
+    TEST_ASSERT_EQUAL_HEX8(0x18, commandOf(bus->sent[3]));
+    TEST_ASSERT_EQUAL_HEX16(0x8A, l88.identifier());
+}
+
+void test_link_s88_reads_its_settings_and_changes_one()
+{
+    TrackController ctrl(*bus, 0xDF24);
+    LinkS88 l88(ctrl);
+    l88.begin();
+    ctrl.poll();
+
+    // Awake L88: answers the ping
+    bus->rx.push_back(answer(0x18, {0x53, 0x38, 0x8A, 0x8A, 0x01, 0x00, 0x00, 0x40}, 0xCF32));
+    ctrl.poll();
+    TEST_ASSERT_TRUE(l88.present());
+    TEST_ASSERT_EQUAL_HEX32(0x53388A8AUL, l88.uid());
+    TEST_ASSERT_EQUAL_UINT8(1, l88.versionMajor());
+
+    // Nothing asked before SETTLE_MS: the L88 may have just been powered
+    ctrl.poll();
+    TEST_ASSERT_TRUE(lastSent(0x1D) == nullptr);
+    g_millis += LinkS88::SETTLE_MS;
+
+    // Asks description 0 (UID + index 0)
+    ctrl.poll();
+    const CanFrame *ask = lastSent(0x1D);
+    TEST_ASSERT_TRUE(ask != nullptr);
+    const uint8_t ask0[5] = {0x53, 0x38, 0x8A, 0x8A, 0x00};
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(ask0, ask->data, 5);
+
+    // Each description is read twice (verify): kept when both copies match
+    l88Description0(2); // 2 settings instead of 12, to keep the test short
+    ctrl.poll();
+    TEST_ASSERT_EQUAL_HEX8(0, lastSent(0x1D)->data[4]); // the second copy
+    TEST_ASSERT_EQUAL_UINT32(0, l88.serialNumber());
+    l88Description0(2);
+    ctrl.poll();
+    TEST_ASSERT_EQUAL_UINT32(0x528A, l88.serialNumber());
+    TEST_ASSERT_EQUAL_STRING("60883", l88.article());
+    TEST_ASSERT_EQUAL_HEX8(1, lastSent(0x1D)->data[4]); // then description 1
+
+    l88Description1();
+    ctrl.poll();
+    l88Description1();
+    ctrl.poll();
+    l88Description2();
+    ctrl.poll();
+    l88Description2();
+    ctrl.poll();
+    TEST_ASSERT_TRUE(l88.described());
+    TEST_ASSERT_EQUAL_UINT8(2, l88.channelCount());
+
+    const LinkS88::Channel *mode = l88.findChannel(LinkS88::INPUT_MODE);
+    TEST_ASSERT_TRUE(mode != nullptr);
+    TEST_ASSERT_EQUAL_UINT8(1, mode->type);
+    TEST_ASSERT_EQUAL_UINT16(1, mode->high);
+    TEST_ASSERT_EQUAL_STRING("Auswertung 1 - 16", mode->label);
+    TEST_ASSERT_EQUAL_STRING("Einzeln", mode->choice[0]);
+    TEST_ASSERT_EQUAL_STRING("Tastaturmatrix", mode->choice[1]);
+
+    const LinkS88::Channel *cycle = l88.findChannel(LinkS88::BUS1_CYCLE);
+    TEST_ASSERT_TRUE(cycle != nullptr);
+    TEST_ASSERT_EQUAL_UINT16(10, cycle->low);
+    TEST_ASSERT_EQUAL_UINT16(1000, cycle->high);
+    TEST_ASSERT_EQUAL_UINT16(100, cycle->value);
+    TEST_ASSERT_EQUAL_STRING("Zykluszeit Bus 1 (RJ45-1)", cycle->label);
+    TEST_ASSERT_EQUAL_STRING("ms", cycle->unit);
+
+    // Out of the described limits: refused, nothing sent
+    bus->sent.clear();
+    TEST_ASSERT_FALSE(l88.setChannel(LinkS88::BUS1_CYCLE, 2000));
+    TEST_ASSERT_EQUAL_size_t(0, bus->sent.size());
+
+    // Cycle of bus 1 = 50 ms: system UID 0B 05 00 32, accepted
+    TEST_ASSERT_TRUE(l88.setChannel(LinkS88::BUS1_CYCLE, 50));
+    const uint8_t set[8] = {0x53, 0x38, 0x8A, 0x8A, 0x0B, 0x05, 0x00, 0x32};
+    TEST_ASSERT_EQUAL_UINT8(8, bus->sent[0].len);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(set, bus->sent[0].data, 8);
+    TEST_ASSERT_EQUAL_INT(-1, l88.channelResult(LinkS88::BUS1_CYCLE));
+    bus->rx.push_back(answer(0x00, {0x53, 0x38, 0x8A, 0x8A, 0x0B, 0x05, 0x01}, 0xCF32));
+    ctrl.poll();
+    TEST_ASSERT_EQUAL_INT(1, l88.channelResult(LinkS88::BUS1_CYCLE));
+    TEST_ASSERT_EQUAL_UINT16(50, l88.findChannel(LinkS88::BUS1_CYCLE)->value);
+}
+
+// What was seen on the bench, just after the L88 was plugged in again:
+// late duplicate answers, packets of one frame shifted by one byte.
+void test_link_s88_rejects_damaged_or_mixed_descriptions()
+{
+    TrackController ctrl(*bus, 0xDF24);
+    LinkS88 l88(ctrl);
+    l88.begin();
+    ctrl.poll();
+    bus->rx.push_back(answer(0x18, {0x53, 0x38, 0x8A, 0x8A, 0x01, 0x00, 0x00, 0x40}, 0xCF32));
+    ctrl.poll();
+    g_millis += LinkS88::SETTLE_MS;
+    ctrl.poll(); // asks description 0
+    l88Description0(1);
+    ctrl.poll();
+    l88Description0(1);
+    ctrl.poll(); // description 0 kept, asks description 1
+
+    // A late copy of description 0 arrives first: its end frame (index 0)
+    // makes its packets forgotten
+    l88Description0(1);
+    ctrl.poll();
+    TEST_ASSERT_EQUAL_UINT8(0, l88.channelCount());
+
+    // Description 1 with packet 3 shifted by one byte ("g 1 - 16" -> "6ng 1 - 1")
+    bus->rx.push_back(answer(0x1D, {0x01, 0x01, 0x02, 0x00, 0, 0, 0, 0}, 0x0301));
+    bus->rx.push_back(answer(0x1D, {0x41, 0x75, 0x73, 0x77, 0x65, 0x72, 0x74, 0x75}, 0x0302));
+    bus->rx.push_back(answer(0x1D, {0x31, 0x6E, 0x67, 0x20, 0x31, 0x20, 0x2D, 0x20}, 0x0303));
+    bus->rx.push_back(answer(0x1D, {0x36, 0x00, 0x45, 0x69, 0x6E, 0x7A, 0x65, 0x6C}, 0x0304));
+    bus->rx.push_back(answer(0x1D, {0x6E, 0x00, 0x54, 0x61, 0x73, 0x74, 0x61, 0x74}, 0x0305));
+    bus->rx.push_back(answer(0x1D, {0x75, 0x72, 0x6D, 0x61, 0x74, 0x72, 0x69, 0x78}, 0x0306));
+    bus->rx.push_back(answer(0x1D, {0, 0, 0, 0, 0, 0, 0, 0}, 0x0307));
+    bus->rx.push_back(answer(0x1D, {0x53, 0x38, 0x8A, 0x8A, 0x01, 0x07}, 0xCF32));
+    ctrl.poll();
+    // Then a right copy: different from the damaged one, not kept yet
+    l88Description1();
+    ctrl.poll();
+    TEST_ASSERT_FALSE(l88.described());
+
+    // A packet missing (packet 5): not kept either
+    bus->rx.push_back(answer(0x1D, {0x01, 0x01, 0x02, 0x00, 0, 0, 0, 0}, 0x0301));
+    bus->rx.push_back(answer(0x1D, {0x41, 0x75, 0x73, 0x77, 0x65, 0x72, 0x74, 0x75}, 0x0302));
+    bus->rx.push_back(answer(0x1D, {0x6E, 0x67, 0x20, 0x31, 0x20, 0x2D, 0x20, 0x31}, 0x0303));
+    bus->rx.push_back(answer(0x1D, {0x36, 0x00, 0x45, 0x69, 0x6E, 0x7A, 0x65, 0x6C}, 0x0304));
+    bus->rx.push_back(answer(0x1D, {0x75, 0x72, 0x6D, 0x61, 0x74, 0x72, 0x69, 0x78}, 0x0306));
+    bus->rx.push_back(answer(0x1D, {0, 0, 0, 0, 0, 0, 0, 0}, 0x0307));
+    bus->rx.push_back(answer(0x1D, {0x53, 0x38, 0x8A, 0x8A, 0x01, 0x07}, 0xCF32));
+    ctrl.poll();
+    TEST_ASSERT_FALSE(l88.described());
+
+    // Packets out of order, same content as the right copy: kept
+    bus->rx.push_back(answer(0x1D, {0, 0, 0, 0, 0, 0, 0, 0}, 0x0307));
+    bus->rx.push_back(answer(0x1D, {0x6E, 0x67, 0x20, 0x31, 0x20, 0x2D, 0x20, 0x31}, 0x0303));
+    bus->rx.push_back(answer(0x1D, {0x01, 0x01, 0x02, 0x00, 0, 0, 0, 0}, 0x0301));
+    bus->rx.push_back(answer(0x1D, {0x41, 0x75, 0x73, 0x77, 0x65, 0x72, 0x74, 0x75}, 0x0302));
+    bus->rx.push_back(answer(0x1D, {0x36, 0x00, 0x45, 0x69, 0x6E, 0x7A, 0x65, 0x6C}, 0x0304));
+    bus->rx.push_back(answer(0x1D, {0x6E, 0x00, 0x54, 0x61, 0x73, 0x74, 0x61, 0x74}, 0x0305));
+    bus->rx.push_back(answer(0x1D, {0x75, 0x72, 0x6D, 0x61, 0x74, 0x72, 0x69, 0x78}, 0x0306));
+    bus->rx.push_back(answer(0x1D, {0x53, 0x38, 0x8A, 0x8A, 0x01, 0x07}, 0xCF32));
+    ctrl.poll();
+    TEST_ASSERT_TRUE(l88.described());
+    const LinkS88::Channel *mode = l88.findChannel(LinkS88::INPUT_MODE);
+    TEST_ASSERT_TRUE(mode != nullptr);
+    TEST_ASSERT_EQUAL_STRING("Auswertung 1 - 16", mode->label);
+}
+
+void test_link_s88_contacts_and_absence()
+{
+    TrackController ctrl(*bus, 0xDF24);
+    LinkS88 l88(ctrl);
+    l88.setAutoDescribe(false);
+    l88.begin();
+    l88.onContact(onL88Contact);
+    g_contacts = 0;
+    bus->rx.push_back(answer(0x18, {0x53, 0x38, 0x8A, 0x8A, 0x01, 0x00, 0x00, 0x40}, 0xCF32));
+    ctrl.poll();
+
+    // Bus 1, module 1, contact 1 occupied, free for 239.2 s before
+    bus->rx.push_back(answer(0x11, {0x00, 0x8A, 0x03, 0xE9, 0x00, 0x01, 0x5D, 0x70}, 0xCF32));
+    ctrl.poll();
+    TEST_ASSERT_EQUAL_INT(1, g_contacts);
+    TEST_ASSERT_EQUAL_HEX16(0x8A, g_device);
+    TEST_ASSERT_EQUAL_UINT16(1001, g_contact);
+    TEST_ASSERT_TRUE(g_occupied);
+    TEST_ASSERT_EQUAL_UINT16(23920, g_duration);
+    TEST_ASSERT_EQUAL_UINT8(1, LinkS88::busOf(1001));
+    TEST_ASSERT_EQUAL_UINT8(2, LinkS88::moduleOf(1017));
+    TEST_ASSERT_EQUAL_UINT8(1, LinkS88::inputOf(1017));
+    TEST_ASSERT_EQUAL_UINT8(0, LinkS88::busOf(3));
+    TEST_ASSERT_EQUAL_UINT8(3, LinkS88::inputOf(3));
+
+    // Event of another device (S88 gateway 0x0011): ignored
+    bus->rx.push_back(answer(0x11, {0x00, 0x11, 0x00, 0x01, 0x00, 0x01, 0xFF, 0xFF}, 0x1B42));
+    ctrl.poll();
+    TEST_ASSERT_EQUAL_INT(1, g_contacts);
+
+    // No answer to the pings for more than 3 periods: absent
+    g_millis += 31000;
+    ctrl.poll();
+    g_millis += 1000;
+    ctrl.poll();
+    TEST_ASSERT_FALSE(l88.present());
+    TEST_ASSERT_FALSE(l88.setChannel(LinkS88::BUS1_LENGTH, 1));
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -1258,5 +1558,10 @@ int main()
     RUN_TEST(test_version_macros_agree);
     RUN_TEST(test_s88_bit_time);
     RUN_TEST(test_s88_update_reads_one_module_per_call);
+    RUN_TEST(test_set_loco_protocol_and_constants);
+    RUN_TEST(test_link_s88_wakes_up_a_sleeping_l88);
+    RUN_TEST(test_link_s88_reads_its_settings_and_changes_one);
+    RUN_TEST(test_link_s88_rejects_damaged_or_mixed_descriptions);
+    RUN_TEST(test_link_s88_contacts_and_absence);
     return UNITY_END();
 }

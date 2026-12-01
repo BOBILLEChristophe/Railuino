@@ -39,6 +39,25 @@ class MfxRegistry;
  */
 typedef void (*TrackMessageHandler)(const TrackMessage &message, void *context);
 
+/**
+ * A module that follows the bus through a TrackController (LinkS88...):
+ * handle() receives every message that is not an awaited answer, as the
+ * onMessage() handler does, and service() is called by poll(). Register
+ * it with TrackController::addListener(). handle() must not call the
+ * TrackController methods that wait for an answer.
+ */
+class TrackListener
+{
+public:
+  virtual void handle(const TrackMessage &message) = 0;
+  virtual void service() {}
+
+protected:
+  // Not virtual on purpose (see CanDriver): listeners are never deleted
+  // through a TrackListener pointer.
+  ~TrackListener() = default;
+};
+
 // ===================================================================
 // === TrackController ===============================================
 // ===================================================================
@@ -51,7 +70,14 @@ typedef void (*TrackMessageHandler)(const TrackMessage &message, void *context);
  * details. When addressing something, you have to tell the system the
  * type of address (or decoder) you are using by adding the proper
  * protocol base address. For instance, DCC locomotive 42 is properly
- * addressed as ADDR_DCC + 42.
+ * addressed as Marklin::Addr::DCC + 42 (or ADDR_DCC + 42).
+ *
+ * One task at a time: a TrackController is not protected against calls
+ * from several tasks at once. On ESP32, call it from loop() only, or
+ * protect it with your own mutex if another task uses it (for instance
+ * the handlers of an asynchronous web server, which run in their own
+ * task). The ESP32 WebServer library of the core runs in loop() (through
+ * handleClient()) and needs nothing.
  */
 class TrackController
 {
@@ -125,6 +151,12 @@ private:
    * MFX table fed with the received messages (nullptr: none).
    */
   MfxRegistry *mMfx;
+
+  /**
+   * Modules fed with the received messages (addListener()).
+   */
+  static const uint8_t MAX_LISTENERS = 4;
+  TrackListener *mListeners[MAX_LISTENERS];
 
   /**
    * Whether setPower(true) sends the MFX re-registration counter.
@@ -342,6 +374,14 @@ public:
   void setMfxRegistry(MfxRegistry *registry);
 
   /**
+   * Adds a module that receives the messages and is serviced by poll()
+   * (LinkS88::begin() calls it). At most 4. Returns false if the list is
+   * full; adding the same module twice does nothing.
+   */
+  bool addListener(TrackListener *listener);
+  void removeListener(TrackListener *listener);
+
+  /**
    * Since 0.13, setPower(true) no longer sends the MFX re-registration
    * counter (value 3), which made the locomotives register again and
    * could make an MS2 give them new SIDs. true restores the old
@@ -440,42 +480,25 @@ public:
   bool setPower(bool power);
 
   /**
-   *  Cette commande qui n'existait pas a l'origine a ete ajoutee
-   *  a partir de la v-9.01
-   *  Commande système (0x00, dans CAN-ID : 0x00)
-   *  Arrêt d'urgence de la locomotive (0x02)
-   *  Toutes les locomotives reçoivent l'ordre de s'arrêter (vitesse 0),
-   *  y compris l'inertie de freinage. Le signal numérique reste sur les rails,
-   *  mais aucune autre commande n'est envoyée sur les rails.
-   *  L'énergie électrique reste disponible.
+   * System Halt (system command 0x00, sub-command 0x02, CS2 CAN protocol
+   * 2.3): every locomotive stops (speed 0, with its braking inertia). The
+   * digital signal stays on the track and the power stays on, but no other
+   * command is sent to the track. 'address': UID of the target device, 0
+   * for all.
    */
-  // See https://streaming.maerklin.de/public-media/cs2/cs2CAN-Protokoll-2_0.pdf -> 2.3 Commande : System Halt
   bool systemHalt(const uint32_t address);
 
   /**
-   *  Cette commande qui n'existait pas a l'origine a ete ajoutee
-   *  a partir de la v-9.01
-   *  Commande système (0x00, dans CAN-ID : 0x00)
-   *  Arrêt d'urgence de la locomotive (0x03)
-   *  Arrêt d'urgence ou arrêt immédiat de la locomotive, selon le protocole de voie.
-   *  Il faut spécifier une locomotive déjà ciblée par une commande.
-   *  Si cette locomotive n'est pas déjà dans le cycle, elle ne sera pas prise en compte par cette commande.
+   * Locomotive emergency stop (system command 0x00, sub-command 0x03, CS2
+   * CAN protocol 2.4): immediate stop of one locomotive, depending on its
+   * track protocol. The locomotive must already be in the track cycle
+   * (have received a command); otherwise the command has no effect.
    */
-
-  /**
-   * This command, which didn't exist originally, has been added from v-9.01
-   * System command (0x00, in CAN-ID: 0x00)
-   * Locomotive emergency stop (0x03)
-   * Emergency stop or immediate stop of locomotive, depending on track protocol.
-   * A locomotive already targeted by a command must be specified.
-   * If this locomotive is not already in the cycle, it will not be taken into account by this command.
-   */
-  // See https://streaming.maerklin.de/public-media/cs2/cs2CAN-Protokoll-2_0.pdf -> 2.4 Commande : Arrêt d'urgence de la locomotive
   bool emergency(const uint32_t address);
 
   /**
    * Sets the direction of the given locomotive. Valid directions
-   * are those specified by the DIR_* constants. The return value
+   * are those of Marklin::Direction (or the DIR_* macros). The return value
    * reflects whether the call was successful.
    */
   bool setLocoDirection(const uint32_t address, uint8_t direction);
@@ -516,7 +539,7 @@ public:
 
   /**
    * Switches the given magnetic accessory. Valid position values
-   * are those denoted by the ACC_* constants. Valid power values
+   * are those of Marklin::Acc (or the ACC_* macros). Valid power values
    * are 0 ("off") to 31 (inclusive) although not all protocols
    * support values beyond 1 (which then means "on"). The final
    * parameter specifies the time (in ms) for which the accessory
@@ -561,11 +584,10 @@ public:
   bool getLocoDirection(const uint32_t address, uint8_t *direction);
 
   /**
-   * Queries the speed of the given locomotive and writes it
-   * into the referenced uint8_t. The return value indicates whether
+   * Queries the speed of the given locomotive (0 to 1000) and writes it
+   * into the referenced uint16_t. The return value indicates whether
    * the call was successful and the speed is valid.
    */
-
   bool getLocoSpeed(const uint32_t address, uint16_t *speed);
 
   /**
@@ -637,25 +659,30 @@ public:
    * Kept for compatibility: see CommandParser for the syntax, the
    * error messages and more commands.
    */
-  void handleUserCommands(String command);
+  void handleUserCommands(const String &command);
 
   /**
-   * Sets the track sub-log of the given locomotive.
-   * See cs2CAN-Protokoll-2_0.pdf chapter 2.6
-   * Valid values are:
-   *  MM2:  
-   *   0:   MM2 2040, control locomotive at 20kHz and FDEC at 40 kHz 
-   *   1:   MM2_LOK_20, only control locomotive at 20 kHz. 
-   *   2:   MM2_FKT_40, only control FDEC at 40 kHz. 
-   *  DCC:  
-   *   0:   DCC short adress, 28 driving modes [=DCC-FS-Default],  
-   *   1:   DCC short adress, 14 driving modes  
-   *   2:   DCC short adress, 126 driving modes  
-   *   3:   DCC large adress, 28 driving modes  
-   *   4:   DCC large adress, 126 driving modes 
+   * Sets the track sub-protocol of the given locomotive (system command
+   * 0x00, sub-command 0x05 "Lok Datenprotokoll", CS2 CAN protocol 2.6).
+   * Values:
+   *  MM2:
+   *   0: MM2 2040, locomotive at 20 kHz and function decoder at 40 kHz
+   *   1: MM2_LOK_20, locomotive only, 20 kHz
+   *   2: MM2_FKT_40, function decoder only, 40 kHz
+   *  DCC:
+   *   0: short address, 28 speed steps (default)
+   *   1: short address, 14 speed steps
+   *   2: short address, 126 speed steps
+   *   3: long address, 28 speed steps
+   *   4: long address, 126 speed steps
    * The return value reflects whether the call was successful.
-   */  
-  bool LocDataProt(const uint32_t address, byte value);
+   */
+  bool setLocoProtocol(const uint32_t address, uint8_t value);
+
+  /**
+   * Former name of setLocoProtocol(), kept for the existing sketches.
+   */
+  bool LocDataProt(const uint32_t address, uint8_t value);
 };
 
 #endif // TRACKCONTROLLER_H

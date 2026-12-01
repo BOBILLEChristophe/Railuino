@@ -3,13 +3,22 @@
 ## Unreleased
 
 ### Added
+- `LinkS88`: a Link S88 (Märklin L88, 60883) without a Central Station. Finds it (bootloader query and ping), wakes it up if it sleeps (0x1B E4, 0x1B 11, identifier 0x0C, as a Central Station does), reads the descriptions of its settings (command 0x1D: name, list or slider, limits, unit, current value; texts kept on ESP32 only, `RAILUINO_LINKS88_TEXTS`), changes them with `setChannel()` (system 0x0B, answer accepted / refused), decodes its contact events (`onContact()`: identifier, contact, state, duration of the former state in 10 ms) and notices when it disappears. Robust to what the L88 does just after being powered (bench tests): the descriptions are read 5 s after its first answer (`SETTLE_MS`), each one twice and kept only when both copies match (`setVerify()`, default on), packets placed by their number (0x0301…), and answers to older requests or with a missing packet are dropped. Constants for the 12 channels of firmware 1.0; helpers `busOf()`, `moduleOf()`, `inputOf()`. Everything runs in `ctrl.poll()`, without blocking. Checked against frames recorded on a real L88 (unit tests).
+- `TrackListener` and `TrackController::addListener()` / `removeListener()`: modules that receive the messages and are serviced by `poll()` (up to 4).
+- Example `05.S88/L88-Config` (ESP32, Uno, Mega): finds, sets and reads a Link S88.
+- `MarklinProtocol.h`: commands `S88Poll` (0x10) and `ConfigData` (0x20); system sub-commands `LocoCycleEnd`, `LocoProtocol`, `AccessoryTime`, `MfxFastRead`, `Overload`, `Status`, `Identifier`, `MfxSeek`, `Reset`; accessory positions `Marklin::Acc`; device types `TrackFormatProcessor`, `Connect6021`, `MS2`, `Wireless`, `CS2Master` (CS2 CAN protocol 2.0, tables of chapter 1).
 - `TrackReporterS88::setBitTime()` / `getBitTime()`: time of one bit on the S88 bus (default 100 us, as before; 20 to 1000 us, as the Link S88), to slow the bus down for long cables.
 - `TrackReporterS88::update()`: non-blocking reading, one module (16 bits) per call, `true` when the whole chain has been read; `getValue()` / `getByte()` give the former values until then, then the new ones all at once. `refresh()` stays, blocking (about 55 ms for 32 modules at 100 us per bit, during which `ctrl.poll()` does not run).
 
 ### Changed
+- `TrackController::setLocoProtocol()`: new name of `LocDataProt()` (system sub-command 0x05), which stays as an alias; `byte` replaced by `uint8_t`.
+- `TrackMessage::parseFrom()` and `TrackController::handleUserCommands()` take a `const String &`.
+- The former macros of `Config.h` (`ADDR_*`, `DELTA*`, `DIR_*`, `ACC_*`) can be left out with `#define RAILUINO_NO_LEGACY_MACROS`; the library uses the typed constants itself.
 - Example `S88-to-CAN-Bridge`: reads the chain with `update()`, so the CAN frames keep being handled between two modules (with 32 modules, `refresh()` blocked `loop()` for about 55 ms).
 
 ### Fixed
+- `TrackController.h`: comments of `systemHalt()` and `emergency()` (French / English duplicates, "v-9.01"), of `getLocoSpeed()` (uint16_t, not uint8_t) and of `setLocoProtocol()`; a TrackController must be used from one task at a time (ESP32).
+- Include guard of `TrackMessage.h` renamed `RAILUINO_TRACK_MESSAGE_H` (was `TRACKCMESSAGE_H`).
 - `TrackReporterS88.h`: the comment said GPIO 4 is the default CAN Tx pin of the ESP32 (it is 23, RX 22); it now warns that the default S88 pins are meant for the Uno / Mega (on ESP32, GPIO 3 is the RX of the serial console and GPIO 2 a strapping pin). It says that the class reads modules wired directly to the board, not those of a Link S88 (CAN events), and gives the voltage levels, including 12 V S88-N modules. The unsourced "the S88 standard recommends 30 boards" is replaced by the 31 modules per bus of the L88. Include guard renamed `RAILUINO_TRACK_REPORTER_S88_H`.
 - `05.S88` README: 12 V S88-N modules, `setBitTime()`, `refresh()` (blocking) and `update()`.
 

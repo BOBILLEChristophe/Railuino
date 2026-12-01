@@ -153,7 +153,7 @@
     TrackMessage::parseFrom
  -------------------------------------------------------------------  */
  
- bool TrackMessage::parseFrom(String &s)
+ bool TrackMessage::parseFrom(const String &s)
  {
      bool result = true;
      clear();

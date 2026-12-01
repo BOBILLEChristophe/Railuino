@@ -41,6 +41,7 @@
 #include "TrackReporterS88.h"
 #include "CommandParser.h"
 #include "MfxRegistry.h"
+#include "LinkS88.h"
 
 // Library version: RAILUINO_VERSION_MAJOR / MINOR / PATCH / STRING and
 // RAILUINO_VERSION, in Config.h.

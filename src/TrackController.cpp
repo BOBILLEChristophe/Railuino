@@ -83,6 +83,7 @@ TrackController::TrackController()
       mHandler(nullptr),
       mHandlerContext(nullptr),
       mMfx(nullptr),
+      mListeners(),
       mMfxCounterOnPowerOn(false),
       mPendingAcc(),
       mAccAsync(false),
@@ -108,6 +109,7 @@ TrackController::TrackController(uint16_t hash, bool debug, uint32_t timeOut, bo
       mHandler(nullptr),
       mHandlerContext(nullptr),
       mMfx(nullptr),
+      mListeners(),
       mMfxCounterOnPowerOn(false),
       mPendingAcc(),
       mAccAsync(false),
@@ -131,6 +133,7 @@ TrackController::TrackController(CanDriver &can, uint16_t hash, bool debug, uint
       mHandler(nullptr),
       mHandlerContext(nullptr),
       mMfx(nullptr),
+      mListeners(),
       mMfxCounterOnPowerOn(false),
       mPendingAcc(),
       mAccAsync(false),
@@ -170,6 +173,29 @@ void TrackController::onMessage(TrackMessageHandler handler, void *context)
 }
 
 void TrackController::setMfxRegistry(MfxRegistry *registry) { mMfx = registry; }
+
+bool TrackController::addListener(TrackListener *listener)
+{
+    if (listener == nullptr)
+        return false;
+    for (TrackListener *l : mListeners)
+        if (l == listener)
+            return true;
+    for (TrackListener *&l : mListeners)
+        if (l == nullptr)
+        {
+            l = listener;
+            return true;
+        }
+    return false;
+}
+
+void TrackController::removeListener(TrackListener *listener)
+{
+    for (TrackListener *&l : mListeners)
+        if (l == listener)
+            l = nullptr;
+}
 void TrackController::setMfxCounterOnPowerOn(bool on) { mMfxCounterOnPowerOn = on; }
 
 void TrackController::dispatch(const TrackMessage &message)
@@ -182,6 +208,9 @@ void TrackController::dispatch(const TrackMessage &message)
 
     if (mMfx != nullptr)
         mMfx->handle(message);
+    for (TrackListener *l : mListeners)
+        if (l != nullptr)
+            l->handle(message);
     if (mHandler != nullptr)
         mHandler(message, mHandlerContext);
 }
@@ -193,6 +222,9 @@ void TrackController::poll()
         dispatch(message);
     if (mMfx != nullptr)
         mMfx->service();
+    for (TrackListener *l : mListeners)
+        if (l != nullptr)
+            l->service();
     serviceAccessories(false);
 }
 
@@ -891,7 +923,7 @@ void TrackController::flushAccessories()
 
 bool TrackController::setTurnout(const uint32_t address, bool straight)
 {
-    return setAccessory(address, straight ? ACC_STRAIGHT : ACC_ROUND, 1, mTurnoutPulseMs);
+    return setAccessory(address, straight ? Acc::Straight : Acc::Round, 1, mTurnoutPulseMs);
 }
 
 bool TrackController::getAccessory(const uint32_t address, uint8_t *position, uint8_t *power)
@@ -997,20 +1029,24 @@ bool TrackController::getVersion(uint8_t *high, uint8_t *low)
    TrackController::handleUserCommands
 -------------------------------------------------------------------  */
 
-void TrackController::handleUserCommands(String command)
+void TrackController::handleUserCommands(const String &command)
 {
     CommandParser parser(*this);
     parser.execute(command.c_str(), mLog);
 }
 
 /* -------------------------------------------------------------------
-   TrackController::LocDataProt
+   TrackController::setLocoProtocol
 -------------------------------------------------------------------  */
 
-bool TrackController::LocDataProt(const uint32_t address, byte value) 
+bool TrackController::setLocoProtocol(const uint32_t address, uint8_t value)
 {
-	TrackMessage message = TrackMessage::make(Cmd::System, address, 6);
-    message.data[4] = 0x05;
+    TrackMessage message = TrackMessage::makeSystem(SysCmd::LocoProtocol, address, 6);
     message.data[5] = value;
     return exchangeMessage(message, message, mTimeout);
-}	
+}
+
+bool TrackController::LocDataProt(const uint32_t address, uint8_t value)
+{
+    return setLocoProtocol(address, value);
+}

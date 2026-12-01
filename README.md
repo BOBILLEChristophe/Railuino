@@ -139,6 +139,22 @@ ctrl.setLocoSpeed(mfx.locIdOf(0xFFE9B194), 300);
 
 Voir `examples/03.Mfx`.
 
+## Link S88 (L88) sans Central Station
+
+`LinkS88` utilise un Link S88 (Märklin L88, 60883) sans centrale Märklin : il le trouve sur le bus CAN, le réveille s'il dort, lit la description de ses réglages (nombre de modules sur chaque bus, cycles, temps de bit…), les modifie, et décode ses contacts (1-16 : entrées du L88, 1001… bus 1, 2001… bus 2, 3001… bus 3). Tout se passe dans `ctrl.poll()`, sans bloquer. Les réglages sont lus 5 s après la première réponse du L88 (il lui faut ce temps après sa mise sous tension), chacun deux fois : une description n'est gardée que si les deux copies sont identiques.
+
+```cpp
+LinkS88 l88(ctrl);
+// setup() :
+l88.onContact(onContact);       // void onContact(uint16_t device, uint16_t contact, bool occupied, uint16_t duration, void *)
+l88.begin();
+// loop() :
+ctrl.poll();
+if (l88.described() && !done) { l88.setChannel(LinkS88::BUS1_LENGTH, 2); done = true; }
+```
+
+Le L88 garde ses réglages après une coupure. Sa prise mini-DIN doit recevoir +12 V sur la broche 1 (alimentation de son côté CAN). Voir `examples/05.S88/L88-Config`.
+
 ## Exemples
 
 Dans `examples/01.Controller` :
@@ -160,6 +176,8 @@ Dans `examples/01.Controller` :
 | WebControl | Interface web (pages dans `data/`) ; locos MFX désignées par leur UID (`data-uid`), adresse suivie automatiquement ; aiguillages | ESP32 |
 
 Dans `examples/02.Drivers` : `Mcp2515OnEsp32`, un ESP32 avec un module MCP2515 au lieu de son contrôleur intégré.
+
+Dans `examples/05.S88` : `L88-Config` (trouve, règle et lit un Link S88), `L88-Stop` (arrête une loco sur un contact du L88), `S88_sniffer`, `S88-Local-Monitor` et `S88-to-CAN-Bridge` (modules S88 câblés directement). Détails dans [examples/05.S88/README.md](examples/05.S88/README.md).
 
 TcpCommand et WebControl lisent les identifiants WiFi dans un fichier `secrets.h`, à créer dans le dossier de l'exemple à partir de `secrets.h.example`. Ce fichier est ignoré par Git.
 
@@ -191,6 +209,7 @@ Arduino / PlatformIO library to control a Märklin layout through its CAN bus (G
 - Include `<Railuino.h>` only. Incoming messages (MS2, feedback): `onMessage()` + `poll()`, see the `Monitor` example; text commands: `CommandParser`; protocol constants: `MarklinProtocol.h`. The constructor always takes the hash first: `TrackController(hash, debug = false, timeout_ms = 1000, loopback = false)`.
 - UID and hash (0.16): the controller has a device UID on the CAN bus, made once (ESP32: MAC address; AVR: chip serial number, or noise) and stored (Preferences / last 8 bytes of EEPROM); `setUid()` gives one. With hash `0`, the hash is computed from the UID as Märklin devices do, checked at start and on every received frame, and changed on a collision; pings are answered. See [extras/UID_et_hash.md](extras/UID_et_hash.md) (French).
 - MFX: `MfxRegistry` keeps UID -> Loc-ID; observer mode with an MS2 (learns its Bind messages), master mode without (Discovery, Bind, Verify). See `examples/03.Mfx`.
+- Link S88: `LinkS88` uses a Märklin L88 (60883) without a Central Station: finds it, wakes it up, reads the description of its settings, changes them (`setChannel()`), and decodes its contacts (`onContact()`), all in `ctrl.poll()`. See `examples/05.S88/L88-Config`.
 - CAN drivers: `Esp32TwaiDriver` (ESP32 default) and `Mcp2515Driver` (AVR default, also on ESP32). Pass one to `TrackController(can, hash)` to choose; derive `CanDriver` for another controller. ESP32 pins go to `begin(rx, tx)`.
 - **MCP2515 modules: check the quartz.** Most cheap modules have an 8 MHz quartz; the default is 16 MHz. Declare the driver: `Mcp2515Driver can(10, 2, 8000000UL); TrackController ctrl(can, 0xDF24);` (the examples have an `MCP2515_QUARTZ` constant). A `#define RAILUINO_MCP2515_QUARTZ` in the sketch has no effect; `-D RAILUINO_MCP2515_QUARTZ=...` build flags work with PlatformIO.
 - **Arduino IDE, Uno and Mega:** include `<ACAN2515.h>` before `<Railuino.h>`, otherwise the IDE does not find the library ("'ACAN2515' does not name a type").

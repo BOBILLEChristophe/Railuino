@@ -46,10 +46,12 @@ namespace Marklin
     constexpr uint8_t ReadConfig = 0x07;  ///< read a decoder CV
     constexpr uint8_t WriteConfig = 0x08; ///< write a decoder CV
     constexpr uint8_t Accessory = 0x0B;   ///< switch an accessory
+    constexpr uint8_t S88Poll = 0x10;     ///< feedback polling (state of a device's contacts)
     constexpr uint8_t S88Event = 0x11;    ///< feedback event (S88 Link...)
     constexpr uint8_t Ping = 0x18;        ///< ping: every device answers
     constexpr uint8_t Bootloader = 0x1B;  ///< bootloader (Gleisbox wake-up)
     constexpr uint8_t StatusData = 0x1D;  ///< device description, packet number in the hash
+    constexpr uint8_t ConfigData = 0x20;  ///< config data query (file name), answered by 0x21
     constexpr uint8_t ConfigDataStream = 0x21; ///< config data stream, hash of the receiver or packet number
   }
 
@@ -62,8 +64,17 @@ namespace Marklin
     constexpr uint8_t Go = 0x01;               ///< track power on
     constexpr uint8_t Halt = 0x02;             ///< all locomotives stop
     constexpr uint8_t LocoEmergency = 0x03;    ///< emergency stop of one locomotive
+    constexpr uint8_t LocoCycleEnd = 0x04;     ///< remove a locomotive from the track cycle
+    constexpr uint8_t LocoProtocol = 0x05;     ///< track sub-protocol of a locomotive (data[5])
+    constexpr uint8_t AccessoryTime = 0x06;    ///< switching time of accessory decoders
+    constexpr uint8_t MfxFastRead = 0x07;      ///< fast read for MFX
     constexpr uint8_t TrackProtocol = 0x08;    ///< enable track protocols
     constexpr uint8_t MfxRegCounter = 0x09;    ///< MFX re-registration counter
+    constexpr uint8_t Overload = 0x0A;         ///< overload (short circuit) reported by a device, channel in data[5]
+    constexpr uint8_t Status = 0x0B;           ///< read / set a configuration or measurement channel of a device
+    constexpr uint8_t Identifier = 0x0C;       ///< identifier given to a device (Link S88...)
+    constexpr uint8_t MfxSeek = 0x30;          ///< MFX seek
+    constexpr uint8_t Reset = 0x80;            ///< system reset
   }
 
   /**
@@ -94,6 +105,18 @@ namespace Marklin
   }
 
   /**
+   * Accessory positions (Cmd::Accessory, data[4]), same values as the
+   * ACC_* macros of Config.h.
+   */
+  namespace Acc
+  {
+    constexpr uint8_t Round = 0;    ///< also red, right, Hp0, off
+    constexpr uint8_t Straight = 1; ///< also green, Hp1, on
+    constexpr uint8_t Yellow = 2;   ///< also left, Hp2
+    constexpr uint8_t White = 3;    ///< also Sh0
+  }
+
+  /**
    * Locomotive direction (Cmd::Direction, data[4]).
    */
   enum class Direction : uint8_t
@@ -109,9 +132,14 @@ namespace Marklin
    */
   namespace Device
   {
+    constexpr uint16_t TrackFormatProcessor = 0x0000; ///< track format processor 60213 / 60214, booster
     constexpr uint16_t Gleisbox = 0x0010;       ///< Gleisbox 60112 / 60113
     constexpr uint16_t GleisboxNew = 0x0011;    ///< seen with firmware 1.47
+    constexpr uint16_t Connect6021 = 0x0020;    ///< Connect 6021 (60128)
+    constexpr uint16_t MS2 = 0x0030;            ///< Mobile Station 2 (60653, Gleisbox and wireless)
     constexpr uint16_t LinkS88 = 0x0040;        ///< Link S88 60883, S88 gateway
+    constexpr uint16_t Wireless = 0xFFE0;       ///< wireless devices
+    constexpr uint16_t CS2Master = 0xFFFF;      ///< CS2 / CS3 GUI (master)
     /// Railuino ('R', 0). Not a Märklin value: Märklin defines only a few
     /// types (0x0000, 0x0010, 0x0020, 0x0030, 0xFFE0, 0xFFFF).
     /// TrackController::setDeviceType() changes it.

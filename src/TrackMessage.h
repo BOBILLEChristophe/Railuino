@@ -16,8 +16,8 @@
  * LICENSE file for more details.
  */
 
- #ifndef TRACKCMESSAGE_H
- #define TRACKCMESSAGE_H
+ #ifndef RAILUINO_TRACK_MESSAGE_H
+ #define RAILUINO_TRACK_MESSAGE_H
  
  #include <Arduino.h>
  #include <Printable.h>
@@ -114,7 +114,7 @@
       * whitespace. If the parsing fails the state of the object is
       * undefined afterwards, and a clear() is recommended.
       */
-     bool parseFrom(String &s);
+     bool parseFrom(const String &s);
  
      static size_t printHex(Print &p, uint32_t hex, uint16_t digits);
      /**
@@ -125,4 +125,4 @@
      static uint16_t parseHex(const String &s, uint8_t start, uint8_t end, bool *ok);
  };
  
- #endif // TRACKCMESSAGE_H
+ #endif // RAILUINO_TRACK_MESSAGE_H
