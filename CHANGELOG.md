@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `Esp32IdfTwaiDriver`: the TWAI controller of the ESP32 through the TWAI driver of the ESP-IDF (`driver/twai.h`, part of the ESP32 core) instead of ACAN_ESP32. It applies the workarounds of the ESP32 TWAI errata set in the core, starts the recovery after a bus-off and restarts once recovered, gives counters (`status()`, `printStatus()`: TEC, REC, bus errors, frames lost in the queue or the FIFO, frames not sent, bus-off), and with `setDropWhenAlone(true)` drops the frames sent while nobody acknowledges them. `-DRAILUINO_ESP32_IDF_TWAI` makes it the default driver on ESP32. Example `L88-Config`: `USE_IDF_TWAI`, command `c` for the counters.
+
+### Changed
+- `L88-Config` and README: the Link S88 gets 18 to 19 V DC on pin 1 of its mini-DIN socket (the voltage of the layout), not 12 V; its 5 V / 12 V switch only sets the supply of its S88 modules.
+
 ## 0.17.0 — 2026-12-01
 
 ### Added

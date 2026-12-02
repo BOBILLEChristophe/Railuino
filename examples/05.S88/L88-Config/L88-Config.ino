@@ -28,8 +28,10 @@
  *     1001... bus 1, 2001... bus 2, 3001... bus 3), bus, module, entrée.
  *   - Tapez "p" dans la console pour réafficher les réglages.
  *
- * Le L88 doit être alimenté (bloc 66360) et sa prise mini-DIN doit
- * recevoir +12 V sur la broche 1 (alimentation de son côté CAN).
+ * Le L88 est alimenté par sa prise mini-DIN : 18 à 19 V continu sur la
+ * broche 1, comme sur un réseau Märklin (son sélecteur 5 V / 12 V ne règle
+ * que l'alimentation de ses modules S88).
+ *   - Tapez "c" (ESP32, pilote ESP-IDF) pour les compteurs du bus CAN.
  *
  * ---------------------------------------------------------------------------
  * EN - What this example is for
@@ -47,8 +49,10 @@
  *     L88, 1001... bus 1, 2001... bus 2, 3001... bus 3), bus, module, input.
  *   - Type "p" in the console to print the settings again.
  *
- * The L88 must be powered (66360 supply), and its mini-DIN socket must
- * get +12 V on pin 1 (supply of its CAN side).
+ * The L88 is powered through its mini-DIN socket: 18 to 19 V DC on pin 1,
+ * as on a Märklin layout (its 5 V / 12 V switch only sets the supply of
+ * its S88 modules).
+ *   - Type "c" (ESP32, ESP-IDF driver) for the counters of the CAN bus.
  *
  * ---------------------------------------------------------------------------
  * Câblage / Wiring (250 kbit/s)
@@ -81,7 +85,17 @@ constexpr uint16_t BUS3_MODULES = 0; // 6 broches / 6-pin
 #if defined(ARDUINO_ARCH_ESP32)
 constexpr uint8_t CAN_RX = 22;
 constexpr uint8_t CAN_TX = 23;
-TrackController ctrl(0, false, 500);
+// FR : 1 = pilote TWAI de l'ESP-IDF (corrections des errata de l'ESP32,
+//      reprise après bus-off, compteurs : tapez "c") ; 0 = ACAN_ESP32.
+// EN : 1 = TWAI driver of the ESP-IDF (ESP32 errata workarounds, bus-off
+//      recovery, counters: type "c"); 0 = ACAN_ESP32.
+#define USE_IDF_TWAI 1
+#if USE_IDF_TWAI
+Esp32IdfTwaiDriver can(CAN_RX, CAN_TX);
+#else
+Esp32TwaiDriver can(CAN_RX, CAN_TX);
+#endif
+TrackController ctrl(can, 0, false, 500);
 #elif defined(ARDUINO_ARCH_AVR)
 // FR : vérifiez la fréquence du quartz du MCP2515 (8 ou 16 MHz).
 // EN : check the frequency of the MCP2515 crystal (8 or 16 MHz).
@@ -170,11 +184,7 @@ void setup()
   while (!Serial && millis() < 3000)
     ;
 
-#if defined(ARDUINO_ARCH_ESP32)
-  const bool ok = ctrl.begin(CAN_RX, CAN_TX);
-#else
   const bool ok = ctrl.begin();
-#endif
   if (!ok)
   {
     Serial.println(F("CAN : demarrage impossible / start failed"));
@@ -215,6 +225,15 @@ void loop()
     Serial.println(F("Link S88 lost"));
   }
 
-  if (Serial.available() > 0 && Serial.read() == 'p')
-    l88.printTo(Serial);
+  if (Serial.available() > 0)
+  {
+    const char c = Serial.read();
+    if (c == 'p')
+      l88.printTo(Serial);
+#if defined(ARDUINO_ARCH_ESP32) && USE_IDF_TWAI
+    // FR : trames perdues, erreurs, bus-off / EN : frames lost, errors, bus-off
+    if (c == 'c')
+      can.printStatus(Serial);
+#endif
+  }
 }

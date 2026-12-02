@@ -23,6 +23,7 @@
 #include "Config.h" // RAILUINO_VERSION_MAJOR / MINOR, answered to the pings
 
 #include "Esp32TwaiDriver.h"
+#include "Esp32IdfTwaiDriver.h"
 #include "Mcp2515Driver.h"
 
 /* -------------------------------------------------------------------
@@ -34,9 +35,15 @@
 #if defined(ARDUINO_ARCH_ESP32)
 // Built on first use only: a sketch that passes its own driver does not
 // pay for an unused one (RAM, and a second ACAN object).
+// -DRAILUINO_ESP32_IDF_TWAI: the TWAI driver of the ESP-IDF instead of
+// ACAN_ESP32 (see Esp32IdfTwaiDriver.h).
 static CanDriver *defaultDriver()
 {
+#if defined(RAILUINO_ESP32_IDF_TWAI)
+    static Esp32IdfTwaiDriver driver;
+#else
     static Esp32TwaiDriver driver;
+#endif
     return &driver;
 }
 #elif defined(ARDUINO_ARCH_AVR)
