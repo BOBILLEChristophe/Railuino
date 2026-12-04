@@ -479,6 +479,14 @@ public:
   bool sendMessage(TrackMessage &message);
 
   /**
+   * Sends a message as it is: its hash, priority and response bit are
+   * kept (sendMessage() puts our hash). For a gateway that passes the
+   * frames of another program (Rocrail, iTrain...) to the bus, see
+   * Cs2Gateway.
+   */
+  bool forwardMessage(const TrackMessage &message);
+
+  /**
    * Receives an arbitrary message, if available, and reports true
    * on success. Does not block. Internal method. Normally you
    * don't want to use this, but the more convenient methods below

@@ -632,6 +632,24 @@ bool TrackController::sendMessage(TrackMessage &message)
     return mCan->send(frame);
 }
 
+bool TrackController::forwardMessage(const TrackMessage &message)
+{
+    if (mCan == nullptr || message.length > 8)
+        return false;
+
+    CanFrame frame;
+    frame.id = message.canId();
+    frame.ext = true;
+    frame.len = message.length;
+    for (uint8_t i = 0; i < message.length; i++)
+        frame.data[i] = message.data[i];
+
+    if (mLog)
+        logFrame("<==", frame);
+
+    return mCan->send(frame);
+}
+
 bool TrackController::receiveMessage(TrackMessage &message)
 {
     if (mCan == nullptr)
