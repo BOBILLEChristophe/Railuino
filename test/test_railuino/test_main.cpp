@@ -1102,6 +1102,42 @@ void test_collision_found_later_except_in_streams()
     TEST_ASSERT_EQUAL_UINT8(1, ctrl.getHashChanges());
 }
 
+void test_new_hash_avoids_the_hashes_seen()
+{
+    TrackController ctrl(*bus, 0xDF24);
+    TrackMessage m;
+
+    // The hash that the first draw would give
+    std::srand(1234);
+    const uint16_t firstDraw = DeviceUid::shapeHash(static_cast<uint16_t>(random(0x10000L)));
+
+    // Seen: an MS2 with that hash, a Gleisbox; not kept: a packet number
+    // (0x1D), a CS1-shaped hash (bits 7..9 not 0b110)
+    bus->rx.push_back(answer(0x18, {0x4D, 0x54, 0, 0, 0x03, 0x14, 0x00, 0x30}, firstDraw));
+    bus->rx.push_back(answer(0x18, {0x47, 0x43, 0x3A, 0x6D, 0x01, 0x2F, 0x00, 0x11}, 0x4711));
+    bus->rx.push_back(answer(0x1D, {1, 2, 3, 4, 5, 6, 7, 8}, 0x0301));
+    bus->rx.push_back(answer(0x04, {0, 0, 0x40, 0x07, 0x01, 0x00}, 0x1234));
+    for (int i = 0; i < 4; i++)
+        TEST_ASSERT_TRUE(ctrl.receiveMessage(m));
+    TEST_ASSERT_EQUAL_UINT8(2, ctrl.getSeenHashCount());
+    TEST_ASSERT_TRUE(ctrl.isHashSeen(firstDraw));
+    TEST_ASSERT_TRUE(ctrl.isHashSeen(0x4711));
+    TEST_ASSERT_FALSE(ctrl.isHashSeen(0x0301));
+    TEST_ASSERT_FALSE(ctrl.isHashSeen(0x1234));
+
+    // Collision: the first draw is the hash of the MS2, a second one is made
+    std::srand(1234);
+    bus->rx.push_back(answer(0x04, {0, 0, 0x40, 0x07, 0x01, 0x00}, 0xDF24));
+    TEST_ASSERT_TRUE(ctrl.receiveMessage(m));
+    TEST_ASSERT_EQUAL_UINT8(1, ctrl.getHashChanges());
+    TEST_ASSERT_TRUE(ctrl.getHash() != 0xDF24);
+    TEST_ASSERT_TRUE(ctrl.getHash() != firstDraw);
+    TEST_ASSERT_TRUE(ctrl.getHash() != 0x4711);
+    TEST_ASSERT_EQUAL_HEX16(0x0300, ctrl.getHash() & 0x0380);
+    // Our old hash is now the hash of another device: kept, avoided later
+    TEST_ASSERT_TRUE(ctrl.isHashSeen(0xDF24));
+}
+
 void test_ping_is_answered_with_the_uid()
 {
     TrackController ctrl(*bus);
@@ -1554,6 +1590,7 @@ int main()
     RUN_TEST(test_given_hash_is_kept_and_not_checked_at_begin);
     RUN_TEST(test_collision_found_by_the_ping_at_begin);
     RUN_TEST(test_collision_found_later_except_in_streams);
+    RUN_TEST(test_new_hash_avoids_the_hashes_seen);
     RUN_TEST(test_ping_is_answered_with_the_uid);
     RUN_TEST(test_version_macros_agree);
     RUN_TEST(test_s88_bit_time);

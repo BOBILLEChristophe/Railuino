@@ -124,6 +124,13 @@ private:
    */
   uint8_t mHashChanges;
   /**
+   * Hashes of the other devices seen on the bus (ring of
+   * RAILUINO_SEEN_HASHES), excluded when a new hash is chosen.
+   */
+  uint16_t mSeenHashes[RAILUINO_SEEN_HASHES] = {};
+  uint8_t mSeenCount = 0;
+  uint8_t mSeenNext = 0;
+  /**
    * Where traces go (all messages in debug mode, and errors). nullptr:
    * no output. Set to &Serial when debug is true, or with setLog().
    */
@@ -193,6 +200,7 @@ private:
   void setupUid();
   void checkHashCollision(const TrackMessage &message);
   void changeHash(uint8_t command);
+  void rememberHash(const TrackMessage &message);
   void answerPing();
 
 public:
@@ -312,6 +320,19 @@ public:
    * message with it (cs2CAN-Protokoll-2_0.pdf, 1.2.4).
    */
   uint8_t getHashChanges() const { return mHashChanges; }
+
+  /**
+   * Whether 'hash' was seen in a frame of another device. The last
+   * RAILUINO_SEEN_HASHES hashes are kept (Config.h, 16 by default); a new
+   * hash after a collision is never one of them, so that it does not
+   * collide at once with another device.
+   */
+  bool isHashSeen(uint16_t hash) const;
+
+  /**
+   * Number of hashes of other devices kept (at most RAILUINO_SEEN_HASHES).
+   */
+  uint8_t getSeenHashCount() const { return mSeenCount; }
 
   /**
    * Reflects whether the TrackController is in debug mode,

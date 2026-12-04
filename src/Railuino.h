@@ -20,7 +20,8 @@
  *
  *   #include <Railuino.h>
  *
- * Supported boards: ESP32 (built-in TWAI controller, ACAN_ESP32 library,
+ * Supported boards: ESP32 (built-in TWAI controller, ACAN_ESP32 library or
+ * the TWAI driver of the ESP-IDF,
  * or an MCP2515) and AVR boards such as Uno and Mega with an MCP2515
  * (ACAN2515 library). See CanDriver.h.
  */
@@ -34,6 +35,7 @@
 #include "MarklinProtocol.h"
 #include "CanDriver.h"
 #include "Esp32TwaiDriver.h"
+#include "Esp32IdfTwaiDriver.h"
 #include "Mcp2515Driver.h"
 #include "TrackMessage.h"
 #include "DeviceUid.h"

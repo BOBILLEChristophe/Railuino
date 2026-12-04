@@ -23,6 +23,7 @@
 #include "Config.h" // RAILUINO_VERSION_MAJOR / MINOR, answered to the pings
 
 #include "Esp32TwaiDriver.h"
+#include "Esp32IdfTwaiDriver.h"
 #include "Mcp2515Driver.h"
 
 /* -------------------------------------------------------------------
@@ -34,9 +35,15 @@
 #if defined(ARDUINO_ARCH_ESP32)
 // Built on first use only: a sketch that passes its own driver does not
 // pay for an unused one (RAM, and a second ACAN object).
+// -DRAILUINO_ESP32_IDF_TWAI: the TWAI driver of the ESP-IDF instead of
+// ACAN_ESP32 (see Esp32IdfTwaiDriver.h).
 static CanDriver *defaultDriver()
 {
+#if defined(RAILUINO_ESP32_IDF_TWAI)
+    static Esp32IdfTwaiDriver driver;
+#else
     static Esp32TwaiDriver driver;
+#endif
     return &driver;
 }
 #elif defined(ARDUINO_ARCH_AVR)
@@ -363,12 +370,35 @@ void TrackController::checkHashCollision(const TrackMessage &message)
     changeHash(message.command);
 }
 
+// Hash of the sender, shaped as a hash (bits 7..9 = 0b110), not ours:
+// kept, once, in a ring of RAILUINO_SEEN_HASHES.
+void TrackController::rememberHash(const TrackMessage &message)
+{
+    const uint16_t h = message.hash;
+    if (h == mHash || hashIsNotTheSender(message.command) || (h & 0x0380) != 0x0300 || isHashSeen(h))
+        return;
+    mSeenHashes[mSeenNext] = h;
+    mSeenNext = static_cast<uint8_t>((mSeenNext + 1) % RAILUINO_SEEN_HASHES);
+    if (mSeenCount < RAILUINO_SEEN_HASHES)
+        mSeenCount++;
+}
+
+bool TrackController::isHashSeen(uint16_t hash) const
+{
+    for (uint8_t i = 0; i < mSeenCount; i++)
+        if (mSeenHashes[i] == hash)
+            return true;
+    return false;
+}
+
 void TrackController::changeHash(uint8_t command)
 {
     const uint16_t old = mHash;
+    // A new hash, neither the old one nor one seen on the bus (8192
+    // possible hashes: a few draws at most)
     do
         mHash = DeviceUid::shapeHash(static_cast<uint16_t>(random(0x10000L)));
-    while (mHash == old);
+    while (mHash == old || isHashSeen(mHash));
     if (mHashChanges < 255)
         mHashChanges++;
 
@@ -484,8 +514,10 @@ bool TrackController::receiveMessage(TrackMessage &message)
     if (mLog)
         logFrame("==>", frame);
 
-    // Another device with our hash: choose another one (1.2.4).
+    // Another device with our hash: choose another one (1.2.4). Other
+    // hashes are kept, to be avoided by a new hash.
     checkHashCollision(message);
+    rememberHash(message);
 
     return true;
 }

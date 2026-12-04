@@ -89,6 +89,8 @@ Le hash est donc le même à chaque démarrage, ce qui facilite la lecture des r
 | `0x1D` Statusdaten | Un numéro de paquet (§ 6.x) |
 | `0x1B` Bootloader / mise à jour | Un numéro de paquet |
 
+**Le nouveau hash évite ceux déjà vus.** Railuino retient les hashes des autres appareils qu'il voit passer sur le bus : les 16 derniers par défaut (`RAILUINO_SEEN_HASHES` dans `Config.h`, 2 octets chacun), sans compter les numéros de paquet et les hashes qui n'ont pas la forme Märklin (bits 7 à 9 différents de 110). Après une collision, le nouveau hash est tiré au hasard, puis retiré tant qu'il est égal à l'ancien ou à l'un d'eux (`isHashSeen()`). Avant cette version, il n'était comparé qu'à l'ancien, et seul le ping du démarrage pouvait rattraper un nouveau hash déjà pris.
+
 Chaque changement de hash est compté (`getHashChanges()`) et signalé dans le journal :
 
 ```

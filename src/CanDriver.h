@@ -39,7 +39,9 @@ struct CanFrame
  *
  * Implementations in this library:
  * - Esp32TwaiDriver: the CAN (TWAI) controller built into the ESP32,
- *   through the ACAN_ESP32 library.
+ *   through the ACAN_ESP32 library (default on ESP32).
+ * - Esp32IdfTwaiDriver: the same controller, through the TWAI driver of
+ *   the ESP-IDF (errata workarounds, bus-off recovery, counters).
  * - Mcp2515Driver: an MCP2515 on the SPI bus (Uno, Mega, and ESP32 too),
  *   through the ACAN2515 library.
  * A test double (MockCanDriver) is used by the unit tests in test/.

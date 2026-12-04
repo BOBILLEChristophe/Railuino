@@ -57,6 +57,12 @@
  */
 #define TRACKBOX_VERSION 0x0127 // 1.39
 
+// Hashes of the other devices kept by TrackController (2 bytes each),
+// excluded when a new hash is chosen after a collision (isHashSeen()).
+#ifndef RAILUINO_SEEN_HASHES
+#define RAILUINO_SEEN_HASHES 16
+#endif
+
 // Default CAN pins on ESP32, used by begin() without arguments.
 // The examples pass their own pins: ctrl.begin(CAN_RX, CAN_TX).
 constexpr uint8_t CAN_RX_PIN = 22;

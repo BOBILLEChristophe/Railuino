@@ -28,6 +28,7 @@ Vidéo : https://youtu.be/x5fVPsChlIA
 | Carte | Contrôleur CAN | Pilote Railuino | Bibliothèque CAN |
 | --- | --- | --- | --- |
 | ESP32 | TWAI intégré + transceiver (MCP2562…) | `Esp32TwaiDriver` (par défaut) | [ACAN_ESP32](https://github.com/pierremolinaro/acan-esp32) ≥ 3.0.3 |
+| ESP32 | TWAI intégré + transceiver | `Esp32IdfTwaiDriver` | pilote TWAI de l'ESP-IDF, inclus dans le core ESP32 |
 | ESP32 | MCP2515 sur le bus SPI | `Mcp2515Driver` | [ACAN2515](https://github.com/pierremolinaro/acan2515) ≥ 2.1.3 |
 | Arduino Uno, Mega | MCP2515 sur le bus SPI | `Mcp2515Driver` (par défaut) | [ACAN2515](https://github.com/pierremolinaro/acan2515) ≥ 2.1.3 |
 
@@ -40,6 +41,8 @@ Sans pilote indiqué, `TrackController` prend le pilote par défaut de la carte.
 Mcp2515Driver can(10, 2, 8000000UL);  // CS, INT, quartz
 TrackController ctrl(can, 0xDF24);
 ```
+
+**`Esp32IdfTwaiDriver`** passe par le pilote TWAI de l'ESP-IDF au lieu d'ACAN_ESP32 : il applique les corrections des errata matériels du contrôleur de l'ESP32 (trame reçue après une erreur, débordement de la FIFO…), relance le contrôleur tout seul après un bus-off, et donne des compteurs (`printStatus()` : trames perdues, erreurs, bus-off). Avec `setDropWhenAlone(true)`, les trames envoyées pendant que personne ne les acquitte (seul sur le bus) sont jetées au lieu de partir toutes d'un coup au retour d'un appareil. Même usage : `Esp32IdfTwaiDriver can(22, 23); TrackController ctrl(can, 0xDF24);`, ou `-DRAILUINO_ESP32_IDF_TWAI` pour en faire le pilote par défaut. Il est proposé à l'essai : un octet décalé a été reçu une fois au banc avec ACAN_ESP32, juste après le branchement d'un Link S88.
 
 **Module MCP2515 : vérifiez son quartz.** La plupart des modules bon marché ont un quartz de **8 MHz**, alors que la valeur par défaut est 16 MHz. Avec une mauvaise valeur, le débit du bus est faux et rien ne passe. Les exemples ont une constante `MCP2515_QUARTZ` à changer en tête du croquis.
 
@@ -153,7 +156,7 @@ ctrl.poll();
 if (l88.described() && !done) { l88.setChannel(LinkS88::BUS1_LENGTH, 2); done = true; }
 ```
 
-Le L88 garde ses réglages après une coupure. Sa prise mini-DIN doit recevoir +12 V sur la broche 1 (alimentation de son côté CAN). Voir `examples/05.S88/L88-Config`.
+Le L88 garde ses réglages après une coupure. Il est alimenté par sa prise mini-DIN : 18 à 19 V continu sur la broche 1, comme sur un réseau Märklin (son sélecteur 5 V / 12 V ne règle que l'alimentation de ses modules S88). Voir `examples/05.S88/L88-Config`.
 
 ## Exemples
 
@@ -210,7 +213,7 @@ Arduino / PlatformIO library to control a Märklin layout through its CAN bus (G
 - UID and hash (0.16): the controller has a device UID on the CAN bus, made once (ESP32: MAC address; AVR: chip serial number, or noise) and stored (Preferences / last 8 bytes of EEPROM); `setUid()` gives one. With hash `0`, the hash is computed from the UID as Märklin devices do, checked at start and on every received frame, and changed on a collision; pings are answered. See [extras/UID_et_hash.md](extras/UID_et_hash.md) (French).
 - MFX: `MfxRegistry` keeps UID -> Loc-ID; observer mode with an MS2 (learns its Bind messages), master mode without (Discovery, Bind, Verify). See `examples/03.Mfx`.
 - Link S88: `LinkS88` uses a Märklin L88 (60883) without a Central Station: finds it, wakes it up, reads the description of its settings, changes them (`setChannel()`), and decodes its contacts (`onContact()`), all in `ctrl.poll()`. See `examples/05.S88/L88-Config`.
-- CAN drivers: `Esp32TwaiDriver` (ESP32 default) and `Mcp2515Driver` (AVR default, also on ESP32). Pass one to `TrackController(can, hash)` to choose; derive `CanDriver` for another controller. ESP32 pins go to `begin(rx, tx)`.
+- CAN drivers: `Esp32TwaiDriver` (ESP32 default, ACAN_ESP32), `Esp32IdfTwaiDriver` (ESP32, TWAI driver of the ESP-IDF: errata workarounds, bus-off recovery, counters, `setDropWhenAlone()`; `-DRAILUINO_ESP32_IDF_TWAI` makes it the default) and `Mcp2515Driver` (AVR default, also on ESP32). Pass one to `TrackController(can, hash)` to choose; derive `CanDriver` for another controller. ESP32 pins go to `begin(rx, tx)`.
 - **MCP2515 modules: check the quartz.** Most cheap modules have an 8 MHz quartz; the default is 16 MHz. Declare the driver: `Mcp2515Driver can(10, 2, 8000000UL); TrackController ctrl(can, 0xDF24);` (the examples have an `MCP2515_QUARTZ` constant). A `#define RAILUINO_MCP2515_QUARTZ` in the sketch has no effect; `-D RAILUINO_MCP2515_QUARTZ=...` build flags work with PlatformIO.
 - **Arduino IDE, Uno and Mega:** include `<ACAN2515.h>` before `<Railuino.h>`, otherwise the IDE does not find the library ("'ACAN2515' does not name a type").
 - Examples are in `examples/01.Controller` (see the table above). TcpCommand and WebControl need an ESP32 and a `secrets.h` file created from `secrets.h.example`.
