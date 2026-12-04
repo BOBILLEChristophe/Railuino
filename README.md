@@ -109,6 +109,22 @@ void loop() {}
 
 Chaque commande renvoie `true` quand la centrale a répondu. La loco ne roule que si son adresse est la bonne : pour une loco MFX, c'est celle que la MS2 lui a attribuée (voir *Locomotives MFX*).
 
+**Commandes non bloquantes.** `getLocoSpeed()`, `readConfig()`… attendent la réponse (jusqu'au délai d'attente, 10 s pour un CV), et `loop()` s'arrête pendant ce temps. Leurs variantes `requestLocoSpeed()`, `requestLocoDirection()`, `requestLocoFunction()`, `requestAccessory()`, `requestConfig()`, ainsi que `setLocoSpeedAsync()`, `setLocoDirectionAsync()` et `setLocoFunctionAsync()`, envoient la commande et rendent la main tout de suite. La réponse, ou son absence à l'expiration du délai, arrive plus tard dans une fonction du sketch, appelée par `poll()` :
+
+```cpp
+void onSpeed(bool ok, const TrackMessage &answer, void *context)
+{
+  if (ok)
+    Serial.println(TrackController::speedOf(answer));
+}
+...
+ctrl.requestLocoSpeed(Marklin::Addr::MFX + 7, onSpeed);   // rend la main
+...
+void loop() { ctrl.poll(); ... }
+```
+
+`request()` fait de même avec n'importe quel message. Jusqu'à `RAILUINO_MAX_REQUESTS` demandes attendent en même temps (4 sur AVR, 8 ailleurs, `Config.h`). Voir l'exemple `NonBlocking`.
+
 Pour recevoir les messages des autres appareils (MS2, rétrosignalisation…), enregistrez une fonction avec `ctrl.onMessage(...)` et appelez `ctrl.poll()` dans `loop()` : voir l'exemple `06.Tools/Monitor`. Les constantes du protocole sont dans `MarklinProtocol.h` (`Marklin::Cmd::Speed`, `Marklin::Direction::Toggle`…).
 
 Le constructeur prend toujours le hash en premier : `TrackController(hash, debug = false, timeout_ms = 1000, loopback = false)`. Pour changer seulement le délai d'attente : `ctrl.setTimeout(500)`.
@@ -171,6 +187,7 @@ Dans `examples/01.Controller` :
 | Function | Fonctions 0 à 12 une par une | toutes |
 | Turnout | Manœuvre un aiguillage | toutes |
 | CV | Lit les CV d'un décodeur | toutes |
+| NonBlocking | Commandes non bloquantes : vitesse demandée, CV lu et vitesse changée sans arrêter `loop()` (la LED clignote sans interruption) | toutes |
 | SerialCommand | Commandes texte depuis le moniteur série (`help`) | toutes |
 | DesktopStation | Passerelle pour le logiciel Desktop Station (d'après Uwe Monreal) | toutes |
 | TcpCommand | Mêmes commandes en TCP (port 15731) | ESP32 |
@@ -216,6 +233,7 @@ Copyright (C) 2012 Joerg Pleumann, (C) 2024 – 2026 Christophe Bobille, (C) 202
 Arduino / PlatformIO library to control a Märklin layout through its CAN bus (Gleisbox, MS2, CS2) from an **ESP32** or an **Arduino Uno / Mega with an MCP2515**. Rewrite of Joerg Pleumann's Railuino 0.9.
 
 - Install with PlatformIO: `lib_deps = bobillechristophe/Railuino@^0.17.0`, or, in the Arduino IDE, *Tools → Manage Libraries*, search for **Railuino** and install it with its dependencies.
+- Non-blocking commands: `requestLocoSpeed()`, `requestLocoDirection()`, `requestLocoFunction()`, `requestAccessory()`, `requestConfig()`, `setLocoSpeedAsync()`, `setLocoDirectionAsync()`, `setLocoFunctionAsync()`, and `request()` for any message: they return at once; the answer (or its timeout) comes to an `AnswerHandler` called from `poll()`. Values: `speedOf()`, `directionOf()`, `functionOf()`, `positionOf()`, `powerOf()`, `cvOf()`. See the `NonBlocking` example.
 - Include `<Railuino.h>` only. Incoming messages (MS2, feedback): `onMessage()` + `poll()`, see the `06.Tools/Monitor` example; text commands: `CommandParser`; protocol constants: `MarklinProtocol.h`. The constructor always takes the hash first: `TrackController(hash, debug = false, timeout_ms = 1000, loopback = false)`.
 - UID and hash (0.16): the controller has a device UID on the CAN bus, made once (ESP32: MAC address; AVR: chip serial number, or noise) and stored (Preferences / last 8 bytes of EEPROM); `setUid()` gives one. With hash `0`, the hash is computed from the UID as Märklin devices do, checked at start and on every received frame, and changed on a collision; pings are answered. See [extras/UID_et_hash.md](extras/UID_et_hash.md) (French).
 - MFX: `MfxRegistry` keeps UID -> Loc-ID; observer mode with an MS2 (learns its Bind messages), master mode without (Discovery, Bind, Verify). See `examples/03.Mfx`.

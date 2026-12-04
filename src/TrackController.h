@@ -188,6 +188,21 @@ private:
     bool used;
   };
   PendingAccessory mPendingAcc[MAX_PENDING_ACC];
+
+  // Requests sent by request(), waiting for their answer (dispatch())
+  // or their timeout (poll()).
+  struct PendingRequest
+  {
+    TrackMessage out;
+    uint32_t startMs;
+    uint32_t timeout;
+    void (*handler)(bool, const TrackMessage &, void *);
+    void *context;
+    bool used;
+  };
+  PendingRequest mRequests[RAILUINO_MAX_REQUESTS] = {};
+  void answerRequests(const TrackMessage &in);
+  void serviceRequests();
   bool mAccAsync;
   uint16_t mTurnoutPulseMs;
 
@@ -674,6 +689,99 @@ public:
    * are ignored. high and low may be nullptr.
    */
   bool getVersion(uint8_t *high, uint8_t *low);
+
+  /* ---------------------------------------------------------------
+     Non-blocking commands
+
+     The functions above wait for the answer (up to getTimeout(), 10 s
+     for the CVs): loop() stops meanwhile. These send the command and
+     return at once; the answer, or its absence, arrives later in a
+     function of the sketch, called from poll():
+
+       void onSpeed(bool ok, const TrackMessage &answer, void *context)
+       {
+         if (ok)
+           Serial.println(TrackController::speedOf(answer));
+         else
+           Serial.println("no answer");
+       }
+       ...
+       ctrl.requestLocoSpeed(Marklin::Addr::MFX + 7, onSpeed);
+       ...
+       void loop() { ctrl.poll(); ... }   // poll() as often as possible
+
+     Up to RAILUINO_MAX_REQUESTS (Config.h: 4 on AVR, 8 elsewhere) wait
+     at the same time; the functions return false when all are taken or
+     the frame cannot be sent (the handler is then not called). An answer
+     is recognised as by the blocking functions (same command, same
+     locomotive or accessory, same function or CV); it is passed to the
+     onMessage() handler and to the listeners as well. The handler may
+     send other requests. ok = false: no answer within the timeout.
+  --------------------------------------------------------------- */
+
+  /**
+   * Function called with the answer to a request (ok = true), or when
+   * none came within its timeout (ok = false, 'answer' is then the
+   * request). 'context': the pointer given to request().
+   */
+  typedef void (*AnswerHandler)(bool ok, const TrackMessage &answer, void *context);
+
+  /**
+   * Sends any message and waits for its answer without blocking.
+   * timeout 0: getTimeout().
+   */
+  bool request(const TrackMessage &message, AnswerHandler handler, void *context = nullptr,
+               uint32_t timeout = 0);
+
+  /** Speed of a locomotive: speedOf(answer), 0 to 1000. */
+  bool requestLocoSpeed(const uint32_t address, AnswerHandler handler, void *context = nullptr);
+  /** Direction of a locomotive: directionOf(answer). */
+  bool requestLocoDirection(const uint32_t address, AnswerHandler handler, void *context = nullptr);
+  /** State of a function of a locomotive: functionOf(answer). */
+  bool requestLocoFunction(const uint32_t address, uint8_t function, AnswerHandler handler,
+                           void *context = nullptr);
+  /** Position and power of an accessory: positionOf(answer), powerOf(answer). */
+  bool requestAccessory(const uint32_t address, AnswerHandler handler, void *context = nullptr);
+  /**
+   * Reads a CV (CV_TIMEOUT, 10 s): cvOf(answer, &value), false when the
+   * decoder gave no value. Only one CV command at a time on the track.
+   */
+  bool requestConfig(const uint32_t address, uint16_t number, AnswerHandler handler,
+                     void *context = nullptr, uint8_t index = 0);
+
+  /**
+   * Speed, direction, function: sent without waiting. handler nullptr:
+   * the answer is not followed (no request taken).
+   */
+  bool setLocoSpeedAsync(const uint32_t address, uint16_t speed, AnswerHandler handler = nullptr,
+                         void *context = nullptr);
+  bool setLocoDirectionAsync(const uint32_t address, uint8_t direction, AnswerHandler handler = nullptr,
+                             void *context = nullptr);
+  bool setLocoFunctionAsync(const uint32_t address, uint8_t function, uint8_t power,
+                            AnswerHandler handler = nullptr, void *context = nullptr);
+
+  /** Requests waiting for their answer. */
+  uint8_t pendingRequests() const;
+  /** Forgets every request waiting (their handlers are not called). */
+  void cancelRequests();
+
+  /** Values in an answer. */
+  static uint16_t speedOf(const TrackMessage &answer)
+  {
+    return (static_cast<uint16_t>(answer.data[4]) << 8) | answer.data[5];
+  }
+  static uint8_t directionOf(const TrackMessage &answer) { return answer.data[4]; }
+  static uint8_t functionOf(const TrackMessage &answer) { return answer.data[5]; }
+  static uint8_t positionOf(const TrackMessage &answer) { return answer.data[4]; }
+  static uint8_t powerOf(const TrackMessage &answer) { return answer.data[5]; }
+  static bool cvOf(const TrackMessage &answer, uint8_t *value)
+  {
+    if (answer.length < 7) // DLC 6: the CV could not be read
+      return false;
+    if (value != nullptr)
+      *value = answer.data[6];
+    return true;
+  }
 
   /**
    * Processes one text command received on the serial or TCP port.

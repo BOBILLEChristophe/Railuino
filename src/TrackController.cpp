@@ -207,6 +207,8 @@ void TrackController::setMfxCounterOnPowerOn(bool on) { mMfxCounterOnPowerOn = o
 
 void TrackController::dispatch(const TrackMessage &message)
 {
+    answerRequests(message);
+
     // A ping from another device (MS2, CS2, another Railuino): every
     // device answers with its UID (cs2CAN-Protokoll-2_0.pdf, 6.1).
     if (mAnswerPing && !mLoopback && message.command == Cmd::Ping && !message.response &&
@@ -233,6 +235,150 @@ void TrackController::poll()
         if (l != nullptr)
             l->service();
     serviceAccessories(false);
+    serviceRequests();
+}
+
+/* -------------------------------------------------------------------
+   Non-blocking requests
+-------------------------------------------------------------------  */
+
+bool TrackController::request(const TrackMessage &message, AnswerHandler handler, void *context,
+                              uint32_t timeout)
+{
+    if (handler == nullptr)
+    {
+        // Answer not followed: sent, no request taken
+        TrackMessage out = message;
+        return sendMessage(out);
+    }
+    PendingRequest *slot = nullptr;
+    for (PendingRequest &r : mRequests)
+        if (!r.used)
+        {
+            slot = &r;
+            break;
+        }
+    if (slot == nullptr)
+    {
+        if (mLog)
+            mLog->println(F("!!! No free request (RAILUINO_MAX_REQUESTS)"));
+        return false;
+    }
+    TrackMessage out = message;
+    if (!sendMessage(out))
+        return false;
+    slot->out = out;
+    slot->startMs = millis();
+    slot->timeout = timeout != 0 ? timeout : mTimeout;
+    slot->handler = handler;
+    slot->context = context;
+    slot->used = true;
+    return true;
+}
+
+// An answer: the request is freed first, so that its handler can send
+// another one (or call a blocking function).
+void TrackController::answerRequests(const TrackMessage &in)
+{
+    if (!in.response)
+        return;
+    for (PendingRequest &r : mRequests)
+    {
+        if (!r.used || !isResponseTo(r.out, in))
+            continue;
+        r.used = false;
+        r.handler(true, in, r.context);
+        return; // one answer for one request
+    }
+}
+
+void TrackController::serviceRequests()
+{
+    const uint32_t now = millis();
+    for (PendingRequest &r : mRequests)
+    {
+        if (!r.used || now - r.startMs < r.timeout)
+            continue;
+        r.used = false;
+        const TrackMessage out = r.out;
+        r.handler(false, out, r.context);
+    }
+}
+
+uint8_t TrackController::pendingRequests() const
+{
+    uint8_t n = 0;
+    for (const PendingRequest &r : mRequests)
+        if (r.used)
+            n++;
+    return n;
+}
+
+void TrackController::cancelRequests()
+{
+    for (PendingRequest &r : mRequests)
+        r.used = false;
+}
+
+bool TrackController::requestLocoSpeed(const uint32_t address, AnswerHandler handler, void *context)
+{
+    return request(TrackMessage::make(Cmd::Speed, address, 4), handler, context);
+}
+
+bool TrackController::requestLocoDirection(const uint32_t address, AnswerHandler handler, void *context)
+{
+    return request(TrackMessage::make(Cmd::Direction, address, 4), handler, context);
+}
+
+bool TrackController::requestLocoFunction(const uint32_t address, uint8_t function, AnswerHandler handler,
+                                          void *context)
+{
+    TrackMessage message = TrackMessage::make(Cmd::Function, address, 5);
+    message.data[4] = function;
+    return request(message, handler, context);
+}
+
+bool TrackController::requestAccessory(const uint32_t address, AnswerHandler handler, void *context)
+{
+    return request(TrackMessage::make(Cmd::Accessory, address, 4), handler, context);
+}
+
+// putCv(): below, with readConfig()
+static void putCv(TrackMessage &message, uint16_t number, uint8_t index);
+
+bool TrackController::requestConfig(const uint32_t address, uint16_t number, AnswerHandler handler,
+                                    void *context, uint8_t index)
+{
+    TrackMessage message = TrackMessage::make(Cmd::ReadConfig, address, 7);
+    putCv(message, number, index);
+    message.data[6] = 0x01; // number of bytes to read
+    return request(message, handler, context, CV_TIMEOUT);
+}
+
+bool TrackController::setLocoSpeedAsync(const uint32_t address, uint16_t speed, AnswerHandler handler,
+                                        void *context)
+{
+    TrackMessage message = TrackMessage::make(Cmd::Speed, address, 6);
+    message.data[4] = highByte(speed);
+    message.data[5] = lowByte(speed);
+    return request(message, handler, context);
+}
+
+bool TrackController::setLocoDirectionAsync(const uint32_t address, uint8_t direction,
+                                            AnswerHandler handler, void *context)
+{
+    TrackMessage message = TrackMessage::make(Cmd::Direction, address, 5);
+    message.data[4] = direction;
+    return request(message, handler, context);
+}
+
+bool TrackController::setLocoFunctionAsync(const uint32_t address, uint8_t function, uint8_t power,
+                                           AnswerHandler handler, void *context)
+{
+    TrackMessage message = TrackMessage::make(Cmd::Function, address, 6);
+    message.data[4] = function;
+    message.data[5] = power;
+    return request(message, handler, context);
 }
 
 /* -------------------------------------------------------------------
