@@ -1138,6 +1138,121 @@ void test_new_hash_avoids_the_hashes_seen()
     TEST_ASSERT_TRUE(ctrl.isHashSeen(0xDF24));
 }
 
+// ---------------------------------------------------------------- non-blocking requests
+
+static int answers = 0, failures = 0;
+static uint16_t lastSpeed = 0;
+static void *lastContext = nullptr;
+static void onSpeed(bool ok, const TrackMessage &answer, void *context)
+{
+    if (ok)
+    {
+        answers++;
+        lastSpeed = TrackController::speedOf(answer);
+    }
+    else
+        failures++;
+    lastContext = context;
+}
+
+void test_request_returns_at_once_and_the_answer_comes_from_poll()
+{
+    answers = failures = 0;
+    TrackController ctrl(*bus, 0xDF24, false, 500);
+    int context = 0;
+    const uint32_t start = g_millis;
+    TEST_ASSERT_TRUE(ctrl.requestLocoSpeed(0x4007, onSpeed, &context));
+    TEST_ASSERT_TRUE(g_millis - start < 10); // no waiting
+    TEST_ASSERT_EQUAL_INT(1, bus->countSent(0x04));
+    TEST_ASSERT_EQUAL_UINT8(1, ctrl.pendingRequests());
+
+    // The answer for another locomotive is not ours
+    bus->rx.push_back(answer(0x04, {0, 0, 0x40, 0x08, 0x01, 0x00}));
+    ctrl.poll();
+    TEST_ASSERT_EQUAL_INT(0, answers);
+
+    bus->rx.push_back(answer(0x04, {0, 0, 0x40, 0x07, 0x01, 0xF4}));
+    ctrl.poll();
+    TEST_ASSERT_EQUAL_INT(1, answers);
+    TEST_ASSERT_EQUAL_UINT16(500, lastSpeed);
+    TEST_ASSERT_TRUE(lastContext == &context);
+    TEST_ASSERT_EQUAL_UINT8(0, ctrl.pendingRequests());
+
+    // A second answer is not taken again
+    bus->rx.push_back(answer(0x04, {0, 0, 0x40, 0x07, 0x00, 0x00}));
+    ctrl.poll();
+    TEST_ASSERT_EQUAL_INT(1, answers);
+    TEST_ASSERT_EQUAL_INT(0, failures);
+}
+
+void test_request_without_answer_ends_after_its_timeout()
+{
+    answers = failures = 0;
+    TrackController ctrl(*bus, 0xDF24, false, 500);
+    TEST_ASSERT_TRUE(ctrl.requestLocoSpeed(0x4007, onSpeed));
+    g_millis += 400; // (the clock also moves at each millis())
+    ctrl.poll();
+    TEST_ASSERT_EQUAL_INT(0, failures);
+    g_millis += 100;
+    ctrl.poll();
+    TEST_ASSERT_EQUAL_INT(1, failures);
+    TEST_ASSERT_EQUAL_UINT8(0, ctrl.pendingRequests());
+}
+
+void test_requests_are_limited_and_a_handler_can_send_another()
+{
+    answers = failures = 0;
+    TrackController ctrl(*bus, 0xDF24, false, 500);
+    for (uint8_t i = 0; i < RAILUINO_MAX_REQUESTS; i++)
+        TEST_ASSERT_TRUE(ctrl.requestLocoSpeed(0x4000 + i, onSpeed));
+    TEST_ASSERT_FALSE(ctrl.requestLocoSpeed(0x4100, onSpeed)); // all taken
+    // Without a handler: sent, no request taken
+    TEST_ASSERT_TRUE(ctrl.setLocoSpeedAsync(0x4100, 300));
+    TEST_ASSERT_EQUAL_UINT8(RAILUINO_MAX_REQUESTS, ctrl.pendingRequests());
+    ctrl.cancelRequests();
+    TEST_ASSERT_EQUAL_UINT8(0, ctrl.pendingRequests());
+
+    // A handler that asks the direction once it has the speed
+    static TrackController *self;
+    static int directions;
+    self = &ctrl;
+    directions = 0;
+    TEST_ASSERT_TRUE(ctrl.requestLocoSpeed(0x4007, [](bool ok, const TrackMessage &, void *) {
+        if (ok)
+            self->requestLocoDirection(0x4007, [](bool ok2, const TrackMessage &a, void *) {
+                if (ok2 && TrackController::directionOf(a) == 1)
+                    directions++;
+            });
+    }));
+    bus->rx.push_back(answer(0x04, {0, 0, 0x40, 0x07, 0x00, 0x64}));
+    ctrl.poll();
+    TEST_ASSERT_EQUAL_UINT8(1, ctrl.pendingRequests());
+    bus->rx.push_back(answer(0x05, {0, 0, 0x40, 0x07, 0x01}));
+    ctrl.poll();
+    TEST_ASSERT_EQUAL_INT(1, directions);
+}
+
+void test_request_config_reads_a_cv_without_blocking()
+{
+    TrackController ctrl(*bus, 0xDF24, false, 500);
+    static int got;
+    static uint8_t value;
+    got = 0;
+    value = 0;
+    TEST_ASSERT_TRUE(ctrl.requestConfig(0x4007, 1, [](bool ok, const TrackMessage &a, void *) {
+        if (ok && TrackController::cvOf(a, &value))
+            got++;
+    }));
+    // 1 s later (a CV can take seconds): still waiting, no timeout
+    g_millis += 1000;
+    ctrl.poll();
+    TEST_ASSERT_EQUAL_UINT8(1, ctrl.pendingRequests());
+    bus->rx.push_back(answer(0x07, {0, 0, 0x40, 0x07, 0x00, 0x01, 0x2A}));
+    ctrl.poll();
+    TEST_ASSERT_EQUAL_INT(1, got);
+    TEST_ASSERT_EQUAL_UINT8(42, value);
+}
+
 void test_ping_is_answered_with_the_uid()
 {
     TrackController ctrl(*bus);
@@ -1591,6 +1706,10 @@ int main()
     RUN_TEST(test_collision_found_by_the_ping_at_begin);
     RUN_TEST(test_collision_found_later_except_in_streams);
     RUN_TEST(test_new_hash_avoids_the_hashes_seen);
+    RUN_TEST(test_request_returns_at_once_and_the_answer_comes_from_poll);
+    RUN_TEST(test_request_without_answer_ends_after_its_timeout);
+    RUN_TEST(test_requests_are_limited_and_a_handler_can_send_another);
+    RUN_TEST(test_request_config_reads_a_cv_without_blocking);
     RUN_TEST(test_ping_is_answered_with_the_uid);
     RUN_TEST(test_version_macros_agree);
     RUN_TEST(test_s88_bit_time);

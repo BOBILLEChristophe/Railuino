@@ -88,6 +88,7 @@ jobs:
             - examples/01.Controller/Function
             - examples/01.Controller/Turnout
             - examples/01.Controller/CV
+            - examples/01.Controller/NonBlocking
             - examples/01.Controller/SerialCommand
             - examples/01.Controller/DesktopStation
             - examples/03.Mfx/MfxObserver

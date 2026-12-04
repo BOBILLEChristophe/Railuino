@@ -63,6 +63,16 @@
 #define RAILUINO_SEEN_HASHES 16
 #endif
 
+// Requests waiting for their answer (TrackController::request() and the
+// requestXxx() functions): about 30 bytes each.
+#ifndef RAILUINO_MAX_REQUESTS
+#if defined(ARDUINO_ARCH_AVR)
+#define RAILUINO_MAX_REQUESTS 4
+#else
+#define RAILUINO_MAX_REQUESTS 8
+#endif
+#endif
+
 // Default CAN pins on ESP32, used by begin() without arguments.
 // The examples pass their own pins: ctrl.begin(CAN_RX, CAN_TX).
 constexpr uint8_t CAN_RX_PIN = 22;
