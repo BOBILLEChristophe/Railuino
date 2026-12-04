@@ -180,6 +180,8 @@ Dans `examples/01.Controller` :
 
 Dans `examples/02.Drivers` : `Mcp2515OnEsp32`, un ESP32 avec un module MCP2515 au lieu de son contrôleur intégré.
 
+Dans `examples/06.Tools`, les outils d'exploitation et de diagnostic du bus : `BusDevices` (inventaire : envoie un ping et liste les appareils qui répondent, avec leur UID, leur hash, leur version et leur type traduit : Gleisbox, MS2, Link S88, CS2/CS3…). Détails dans [examples/06.Tools/README.md](examples/06.Tools/README.md).
+
 Dans `examples/05.S88` : `L88-Config` (trouve, règle et lit un Link S88), `L88-Stop` (arrête une loco sur un contact du L88), `S88_sniffer`, `S88-Local-Monitor` et `S88-to-CAN-Bridge` (modules S88 câblés directement). Détails dans [examples/05.S88/README.md](examples/05.S88/README.md).
 
 TcpCommand et WebControl lisent les identifiants WiFi dans un fichier `secrets.h`, à créer dans le dossier de l'exemple à partir de `secrets.h.example`. Ce fichier est ignoré par Git.
