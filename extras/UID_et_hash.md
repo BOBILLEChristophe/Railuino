@@ -6,12 +6,12 @@ Chaque appareil branché sur le bus CAN Märklin (Gleisbox, MS2, CS2, Link S88�
 
 ## Pourquoi un hash, et pourquoi il doit être unique
 
-Les commandes Märklin ne contiennent ni adresse d'expéditeur ni adresse de destinataire. Si deux appareils envoient au même instant la même commande, par exemple une vitesse, avec des données différentes, leurs trames ont le même identifiant CAN. L'arbitrage du bus ne peut alors pas les départager : les deux trames sont détruites et réémises, parfois plusieurs fois de suite.
+En dehors du hash, l'identifiant CAN de 29 bits d'une trame Märklin (priorité, commande, bit de réponse) ne contient ni adresse d'expéditeur ni adresse de destinataire : le destinataire éventuel, une locomotive ou un appareil, est désigné dans les données. Si deux appareils envoient au même instant la même commande, par exemple une vitesse, avec des données différentes, leurs trames ont le même identifiant CAN. L'arbitrage du bus ne peut alors pas les départager : les deux trames sont détruites et réémises, parfois plusieurs fois de suite.
 
 Le hash règle ce problème en rendant l'identifiant propre à chaque expéditeur. Le protocole CAN de la CS2 (`cs2CAN-Protokoll-2_0.pdf`, § 1.2.4) prévoit :
 
-- le hash se calcule à partir de l'UID de l'appareil : les 16 bits de poids fort XOR les 16 bits de poids faible ;
-- les bits 7 à 9 valent toujours `110`, pour qu'une trame ne soit jamais confondue avec une trame de l'ancienne CS1 ;
+- le hash se calcule à partir de l'UID de l'appareil : les 16 bits de poids fort XOR les 16 bits de poids faible, puis la valeur `110` est insérée dans les bits 7 à 9 (les bits 7 à 12 du XOR remontent de trois positions) ;
+- ce motif `110` dans les bits 7 à 9 évite qu'une trame soit confondue avec une trame de l'ancienne CS1 ;
 - **chaque appareil surveille les hashes qu'il reçoit**, et s'il reçoit le sien, il doit en choisir un autre.
 
 Un appareil qui répond à une commande met toujours **son propre** hash dans l'identifiant, jamais celui du demandeur.
