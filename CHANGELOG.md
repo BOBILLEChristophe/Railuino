@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- `TrackController` keeps the hashes of the other devices seen on the bus (the last `RAILUINO_SEEN_HASHES`, 16 by default, 2 bytes each) and never takes one of them as its new hash after a collision: before, the new hash was drawn at random, checked by a ping at start-up only. `isHashSeen()`, `getSeenHashCount()`. Hashes that are not those of the sender (packet numbers of 0x1D and 0x1B, stream 0x21) and CS1-shaped ones (bits 7..9 not 0b110) are not kept.
 - `Esp32IdfTwaiDriver`: the TWAI controller of the ESP32 through the TWAI driver of the ESP-IDF (`driver/twai.h`, part of the ESP32 core) instead of ACAN_ESP32. It applies the workarounds of the ESP32 TWAI errata set in the core, starts the recovery after a bus-off and restarts once recovered, gives counters (`status()`, `printStatus()`: TEC, REC, bus errors, frames lost in the queue or the FIFO, frames not sent, bus-off), and with `setDropWhenAlone(true)` drops the frames sent while nobody acknowledges them. `-DRAILUINO_ESP32_IDF_TWAI` makes it the default driver on ESP32. Example `L88-Config`: `USE_IDF_TWAI`, command `c` for the counters.
 
 ### Changed
