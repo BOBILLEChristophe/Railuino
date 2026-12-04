@@ -109,7 +109,7 @@ void loop() {}
 
 Chaque commande renvoie `true` quand la centrale a répondu. La loco ne roule que si son adresse est la bonne : pour une loco MFX, c'est celle que la MS2 lui a attribuée (voir *Locomotives MFX*).
 
-Pour recevoir les messages des autres appareils (MS2, rétrosignalisation…), enregistrez une fonction avec `ctrl.onMessage(...)` et appelez `ctrl.poll()` dans `loop()` : voir l'exemple `Monitor`. Les constantes du protocole sont dans `MarklinProtocol.h` (`Marklin::Cmd::Speed`, `Marklin::Direction::Toggle`…).
+Pour recevoir les messages des autres appareils (MS2, rétrosignalisation…), enregistrez une fonction avec `ctrl.onMessage(...)` et appelez `ctrl.poll()` dans `loop()` : voir l'exemple `06.Tools/Monitor`. Les constantes du protocole sont dans `MarklinProtocol.h` (`Marklin::Cmd::Speed`, `Marklin::Direction::Toggle`…).
 
 Le constructeur prend toujours le hash en premier : `TrackController(hash, debug = false, timeout_ms = 1000, loopback = false)`. Pour changer seulement le délai d'attente : `ctrl.setTimeout(500)`.
 
@@ -171,16 +171,21 @@ Dans `examples/01.Controller` :
 | Function | Fonctions 0 à 12 une par une | toutes |
 | Turnout | Manœuvre un aiguillage | toutes |
 | CV | Lit les CV d'un décodeur | toutes |
-| TestAddressLoco | Cherche les adresses MFX occupées | toutes |
 | SerialCommand | Commandes texte depuis le moniteur série (`help`) | toutes |
-| Monitor | Affiche et décode les commandes de la MS2 (adresse d'une loco…) | toutes |
 | DesktopStation | Passerelle pour le logiciel Desktop Station (d'après Uwe Monreal) | toutes |
 | TcpCommand | Mêmes commandes en TCP (port 15731) | ESP32 |
 | WebControl | Interface web (pages dans `data/`) ; locos MFX désignées par leur UID (`data-uid`), adresse suivie automatiquement ; aiguillages | ESP32 |
 
 Dans `examples/02.Drivers` : `Mcp2515OnEsp32`, un ESP32 avec un module MCP2515 au lieu de son contrôleur intégré.
 
-Dans `examples/06.Tools`, les outils d'exploitation et de diagnostic du bus : `BusDevices` (inventaire : envoie un ping et liste les appareils qui répondent, avec leur UID, leur hash, leur version et leur type traduit : Gleisbox, MS2, Link S88, CS2/CS3…). Détails dans [examples/06.Tools/README.md](examples/06.Tools/README.md).
+Dans `examples/06.Tools`, les outils d'exploitation et de diagnostic du bus, pour toutes les cartes :
+
+| Exemple | Rôle |
+|---|---|
+| BusDevices | Inventaire du bus : envoie un ping et liste les appareils qui répondent (UID, hash, version, type traduit : Gleisbox, MS2, Link S88, CS2/CS3…) |
+| Monitor | Affiche et décode ce que la MS2 envoie (adresse actuelle d'une loco…) |
+| TestAddressLoco | Cherche les adresses MFX occupées : allume les fonctions de chaque adresse, l'une après l'autre |
+ Détails dans [examples/06.Tools/README.md](examples/06.Tools/README.md).
 
 Dans `examples/05.S88` : `L88-Config` (trouve, règle et lit un Link S88), `L88-Stop` (arrête une loco sur un contact du L88), `S88_sniffer`, `S88-Local-Monitor` et `S88-to-CAN-Bridge` (modules S88 câblés directement). Détails dans [examples/05.S88/README.md](examples/05.S88/README.md).
 
@@ -211,7 +216,7 @@ Copyright (C) 2012 Joerg Pleumann, (C) 2024 – 2026 Christophe Bobille, (C) 202
 Arduino / PlatformIO library to control a Märklin layout through its CAN bus (Gleisbox, MS2, CS2) from an **ESP32** or an **Arduino Uno / Mega with an MCP2515**. Rewrite of Joerg Pleumann's Railuino 0.9.
 
 - Install with PlatformIO: `lib_deps = bobillechristophe/Railuino@^0.17.0`, or, in the Arduino IDE, *Tools → Manage Libraries*, search for **Railuino** and install it with its dependencies.
-- Include `<Railuino.h>` only. Incoming messages (MS2, feedback): `onMessage()` + `poll()`, see the `Monitor` example; text commands: `CommandParser`; protocol constants: `MarklinProtocol.h`. The constructor always takes the hash first: `TrackController(hash, debug = false, timeout_ms = 1000, loopback = false)`.
+- Include `<Railuino.h>` only. Incoming messages (MS2, feedback): `onMessage()` + `poll()`, see the `06.Tools/Monitor` example; text commands: `CommandParser`; protocol constants: `MarklinProtocol.h`. The constructor always takes the hash first: `TrackController(hash, debug = false, timeout_ms = 1000, loopback = false)`.
 - UID and hash (0.16): the controller has a device UID on the CAN bus, made once (ESP32: MAC address; AVR: chip serial number, or noise) and stored (Preferences / last 8 bytes of EEPROM); `setUid()` gives one. With hash `0`, the hash is computed from the UID as Märklin devices do, checked at start and on every received frame, and changed on a collision; pings are answered. See [extras/UID_et_hash.md](extras/UID_et_hash.md) (French).
 - MFX: `MfxRegistry` keeps UID -> Loc-ID; observer mode with an MS2 (learns its Bind messages), master mode without (Discovery, Bind, Verify). See `examples/03.Mfx`.
 - Link S88: `LinkS88` uses a Märklin L88 (60883) without a Central Station: finds it, wakes it up, reads the description of its settings, changes them (`setChannel()`), and decodes its contacts (`onContact()`), all in `ctrl.poll()`. See `examples/05.S88/L88-Config`.

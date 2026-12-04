@@ -88,11 +88,12 @@ jobs:
             - examples/01.Controller/Function
             - examples/01.Controller/Turnout
             - examples/01.Controller/CV
-            - examples/01.Controller/TestAddressLoco
             - examples/01.Controller/SerialCommand
-            - examples/01.Controller/Monitor
             - examples/01.Controller/DesktopStation
             - examples/03.Mfx/MfxObserver
             - examples/03.Mfx/MfxMaster
             - examples/04.CV/MfxReadCV
             - examples/04.CV/MfxWriteName
+            - examples/06.Tools/BusDevices
+            - examples/06.Tools/Monitor
+            - examples/06.Tools/TestAddressLoco

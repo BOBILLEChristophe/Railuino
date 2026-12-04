@@ -16,3 +16,11 @@ Programmes pour exploiter et contrôler un réseau : ce qui est sur le bus, comm
   UID 0x4743 3A6D  hash 0x4711  version 1.47  type 0x0011  Gleisbox (60113 / 60116, recent firmware)
 This one: UID 0x52DF 8F98  hash 0xBB5C  (Railuino)
 ```
+
+### `Monitor`
+* **EN:** Prints what the other devices (MS2, CS2…) send on the bus, with the locomotive commands decoded (address, speed, direction, functions). Drive a locomotive from the MS2 to read its current address (Loc-ID), e.g. after the MS2 gave it a new MFX SID.
+* **FR :** Affiche ce que les autres appareils (MS2, CS2…) envoient sur le bus, avec les commandes de locomotive décodées (adresse, vitesse, sens, fonctions). Pilotez une loco depuis la MS2 pour lire son adresse actuelle (Loc-ID), par exemple après que la MS2 lui a donné un nouveau SID MFX.
+
+### `TestAddressLoco`
+* **EN:** Looks for MFX locomotives by address: switches on functions 0 to 5 of addresses 1 to 19, one after the other. Watch which locomotive lights up.
+* **FR :** Cherche les locomotives MFX par adresse : allume les fonctions 0 à 5 des adresses 1 à 19, l'une après l'autre. Regardez quelle loco s'allume.
