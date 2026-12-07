@@ -61,7 +61,7 @@ Pour un autre contrôleur CAN, dérivez la classe `CanDriver` (`src/CanDriver.h`
 **PlatformIO** : dans le `platformio.ini` de votre projet
 
 ```ini
-lib_deps = bobillechristophe/Railuino@^0.17.0
+lib_deps = bobillechristophe/Railuino@^0.18.0
 ```
 
 Les dépendances (ACAN_ESP32 ou ACAN2515) sont installées automatiquement. Pour suivre la version en cours de développement : `lib_deps = https://github.com/BOBILLEChristophe/Railuino.git`.
@@ -234,7 +234,7 @@ Copyright (C) 2012 Joerg Pleumann, (C) 2024 – 2026 Christophe Bobille, (C) 202
 
 Arduino / PlatformIO library to control a Märklin layout through its CAN bus (Gleisbox, MS2, CS2) from an **ESP32** or an **Arduino Uno / Mega with an MCP2515**. Rewrite of Joerg Pleumann's Railuino 0.9.
 
-- Install with PlatformIO: `lib_deps = bobillechristophe/Railuino@^0.17.0`, or, in the Arduino IDE, *Tools → Manage Libraries*, search for **Railuino** and install it with its dependencies.
+- Install with PlatformIO: `lib_deps = bobillechristophe/Railuino@^0.18.0`, or, in the Arduino IDE, *Tools → Manage Libraries*, search for **Railuino** and install it with its dependencies.
 - Non-blocking commands: `requestLocoSpeed()`, `requestLocoDirection()`, `requestLocoFunction()`, `requestAccessory()`, `requestConfig()`, `setLocoSpeedAsync()`, `setLocoDirectionAsync()`, `setLocoFunctionAsync()`, and `request()` for any message: they return at once; the answer (or its timeout) comes to an `AnswerHandler` called from `poll()`. Values: `speedOf()`, `directionOf()`, `functionOf()`, `positionOf()`, `powerOf()`, `cvOf()`. See the `NonBlocking` example.
 - `Cs2Gateway` (ESP32, `#include <Cs2Gateway.h>`): CAN <-> Ethernet gateway of a CS2 (cs2CAN-Protokoll-2_0, 1.2.7), packets of 13 bytes over TCP port 15731 (up to 4 clients) and UDP (15731 in, 15730 out, broadcast). A `TrackListener`: `ctrl.addListener(&gateway)`, then `ctrl.poll()`. Frames from the network keep their hash (`TrackController::forwardMessage()`). Packets: `TrackMessage::toCs2Packet()` / `fromCs2Packet()`. Example `06.Tools/Cs2Gateway`.
 - Include `<Railuino.h>` only. Incoming messages (MS2, feedback): `onMessage()` + `poll()`, see the `06.Tools/Monitor` example; text commands: `CommandParser`; protocol constants: `MarklinProtocol.h`. The constructor always takes the hash first: `TrackController(hash, debug = false, timeout_ms = 1000, loopback = false)`.

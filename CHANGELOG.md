@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.18.0 — 2026-12-07
 
 ### Added
 - `Cs2Gateway` (ESP32, `#include <Cs2Gateway.h>`): the CAN <-> Ethernet gateway of a CS2 (cs2CAN-Protokoll-2_0, 1.2.7). Packets of 13 bytes over TCP port 15731 (up to 4 clients, the stream cut in packets) and UDP (received on 15731, sent to port 15730 of the broadcast address, `setUdpTarget()`). Bus -> network: every frame received (it is a `TrackListener`); network -> bus: sent as it is, and to the other TCP clients. Counters and `printStatus()`. Example `06.Tools/Cs2Gateway`: Rocrail (MBUS, TCP), iTrain or JMRI drive a Gleisbox over WiFi.
