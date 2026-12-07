@@ -202,6 +202,7 @@ Dans `examples/06.Tools`, les outils d'exploitation et de diagnostic du bus, pou
 | BusDevices | Inventaire du bus : envoie un ping et liste les appareils qui répondent (UID, hash, version, type traduit : Gleisbox, MS2, Link S88, CS2/CS3…) |
 | Monitor | Affiche et décode ce que la MS2 envoie (adresse actuelle d'une loco…) |
 | TestAddressLoco | Cherche les adresses MFX occupées : allume les fonctions de chaque adresse, l'une après l'autre |
+| Cs2Gateway | ESP32 : passerelle CAN ↔ Ethernet d'une CS2 (TCP 15731, UDP 15731/15730) ; Rocrail, iTrain, JMRI pilotent la Gleisbox et le bus par WiFi |
  Détails dans [examples/06.Tools/README.md](examples/06.Tools/README.md).
 
 Dans `examples/05.S88` : `L88-Config` (trouve, règle et lit un Link S88), `L88-Stop` (arrête une loco sur un contact du L88), `S88_sniffer`, `S88-Local-Monitor` et `S88-to-CAN-Bridge` (modules S88 câblés directement). Détails dans [examples/05.S88/README.md](examples/05.S88/README.md).
@@ -234,6 +235,7 @@ Arduino / PlatformIO library to control a Märklin layout through its CAN bus (G
 
 - Install with PlatformIO: `lib_deps = bobillechristophe/Railuino@^0.17.0`, or, in the Arduino IDE, *Tools → Manage Libraries*, search for **Railuino** and install it with its dependencies.
 - Non-blocking commands: `requestLocoSpeed()`, `requestLocoDirection()`, `requestLocoFunction()`, `requestAccessory()`, `requestConfig()`, `setLocoSpeedAsync()`, `setLocoDirectionAsync()`, `setLocoFunctionAsync()`, and `request()` for any message: they return at once; the answer (or its timeout) comes to an `AnswerHandler` called from `poll()`. Values: `speedOf()`, `directionOf()`, `functionOf()`, `positionOf()`, `powerOf()`, `cvOf()`. See the `NonBlocking` example.
+- `Cs2Gateway` (ESP32, `#include <Cs2Gateway.h>`): CAN <-> Ethernet gateway of a CS2 (cs2CAN-Protokoll-2_0, 1.2.7), packets of 13 bytes over TCP port 15731 (up to 4 clients) and UDP (15731 in, 15730 out, broadcast). A `TrackListener`: `ctrl.addListener(&gateway)`, then `ctrl.poll()`. Frames from the network keep their hash (`TrackController::forwardMessage()`). Packets: `TrackMessage::toCs2Packet()` / `fromCs2Packet()`. Example `06.Tools/Cs2Gateway`.
 - Include `<Railuino.h>` only. Incoming messages (MS2, feedback): `onMessage()` + `poll()`, see the `06.Tools/Monitor` example; text commands: `CommandParser`; protocol constants: `MarklinProtocol.h`. The constructor always takes the hash first: `TrackController(hash, debug = false, timeout_ms = 1000, loopback = false)`.
 - UID and hash (0.16): the controller has a device UID on the CAN bus, made once (ESP32: MAC address; AVR: chip serial number, or noise) and stored (Preferences / last 8 bytes of EEPROM); `setUid()` gives one. With hash `0`, the hash is computed from the UID as Märklin devices do, checked at start and on every received frame, and changed on a collision; pings are answered. See [extras/UID_et_hash.md](extras/UID_et_hash.md) (French).
 - MFX: `MfxRegistry` keeps UID -> Loc-ID; observer mode with an MS2 (learns its Bind messages), master mode without (Discovery, Bind, Verify). See `examples/03.Mfx`.

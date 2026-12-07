@@ -1253,6 +1253,48 @@ void test_request_config_reads_a_cv_without_blocking()
     TEST_ASSERT_EQUAL_UINT8(42, value);
 }
 
+// ---------------------------------------------------------------- CS2 packets (13 bytes)
+
+void test_cs2_packet_of_13_bytes()
+{
+    // Speed of loco 0x4007 asked by Railuino, hash 0xBB5C
+    TrackMessage m = TrackMessage::make(0x04, 0x4007, 4);
+    m.hash = 0xBB5C;
+    uint8_t p[TrackMessage::CS2_PACKET];
+    m.toCs2Packet(p);
+    const uint8_t expected[13] = {0x00, 0x08, 0xBB, 0x5C, 0x04, 0x00, 0x00, 0x40, 0x07, 0, 0, 0, 0};
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, p, 13);
+
+    // Answer of a Gleisbox (response bit), read back
+    const uint8_t answerPacket[13] = {0x00, 0x09, 0x47, 0x11, 0x06, 0x00, 0x00, 0x40, 0x07, 0x01, 0xF4, 0xAA, 0xBB};
+    TrackMessage a;
+    TEST_ASSERT_TRUE(a.fromCs2Packet(answerPacket, 13));
+    TEST_ASSERT_EQUAL_HEX8(0x04, a.command);
+    TEST_ASSERT_TRUE(a.response);
+    TEST_ASSERT_EQUAL_HEX16(0x4711, a.hash);
+    TEST_ASSERT_EQUAL_UINT8(6, a.length);
+    TEST_ASSERT_EQUAL_HEX32(0x4007, a.uid());
+    TEST_ASSERT_EQUAL_HEX8(0xF4, a.data[5]);
+
+    // As the CS2: another size, or a length above 8, is dropped
+    TEST_ASSERT_FALSE(a.fromCs2Packet(answerPacket, 12));
+    uint8_t bad[13];
+    memcpy(bad, answerPacket, 13);
+    bad[4] = 9;
+    TEST_ASSERT_FALSE(a.fromCs2Packet(bad, 13));
+}
+
+void test_forward_message_keeps_the_hash_of_its_sender()
+{
+    TrackController ctrl(*bus, 0xDF24);
+    TrackMessage m = TrackMessage::make(0x04, 0x4007, 6);
+    m.hash = 0x7337; // hash of Rocrail
+    m.data[5] = 100;
+    TEST_ASSERT_TRUE(ctrl.forwardMessage(m));
+    TEST_ASSERT_EQUAL_HEX32(0x00087337UL, bus->sent.back().id);
+    TEST_ASSERT_EQUAL_HEX16(0xDF24, ctrl.getHash()); // ours unchanged
+}
+
 void test_ping_is_answered_with_the_uid()
 {
     TrackController ctrl(*bus);
@@ -1710,6 +1752,8 @@ int main()
     RUN_TEST(test_request_without_answer_ends_after_its_timeout);
     RUN_TEST(test_requests_are_limited_and_a_handler_can_send_another);
     RUN_TEST(test_request_config_reads_a_cv_without_blocking);
+    RUN_TEST(test_cs2_packet_of_13_bytes);
+    RUN_TEST(test_forward_message_keeps_the_hash_of_its_sender);
     RUN_TEST(test_ping_is_answered_with_the_uid);
     RUN_TEST(test_version_macros_agree);
     RUN_TEST(test_s88_bit_time);

@@ -96,6 +96,21 @@
       * Fills prio, command, response and hash from a CAN identifier.
       */
      void setCanId(uint32_t id);
+
+     /**
+      * Packet of 13 bytes of the CAN <-> Ethernet gateway of the CS2
+      * (cs2CAN-Protokoll-2_0, 1.2.7), in UDP and TCP: CAN identifier
+      * (4 bytes, most significant first), length (1 byte), data (8 bytes,
+      * padded with 0). See Cs2Gateway.
+      */
+     static const uint8_t CS2_PACKET = 13;
+     void toCs2Packet(uint8_t packet[CS2_PACKET]) const;
+
+     /**
+      * Reads a packet of 13 bytes. false (message unchanged) if size is
+      * not 13 or the length byte is above 8: the CS2 drops such packets.
+      */
+     bool fromCs2Packet(const uint8_t *packet, size_t size);
      /**
       * Prints the message to the given Print object, which could be a
       * Serial object, for instance. The message format looks like this

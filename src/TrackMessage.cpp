@@ -120,6 +120,31 @@
             (static_cast<uint32_t>(response ? 1 : 0) << 16) | hash;
  }
 
+ void TrackMessage::toCs2Packet(uint8_t packet[CS2_PACKET]) const
+ {
+     const uint32_t id = canId();
+     packet[0] = static_cast<uint8_t>(id >> 24); // most significant byte first
+     packet[1] = static_cast<uint8_t>(id >> 16);
+     packet[2] = static_cast<uint8_t>(id >> 8);
+     packet[3] = static_cast<uint8_t>(id);
+     packet[4] = length;
+     for (uint8_t i = 0; i < 8; i++)
+         packet[5 + i] = i < length ? data[i] : 0;
+ }
+
+ bool TrackMessage::fromCs2Packet(const uint8_t *packet, size_t size)
+ {
+     if (size != CS2_PACKET || packet[4] > 8)
+         return false;
+     clear();
+     setCanId(static_cast<uint32_t>(packet[0]) << 24 | static_cast<uint32_t>(packet[1]) << 16 |
+              static_cast<uint32_t>(packet[2]) << 8 | packet[3]);
+     length = packet[4];
+     for (uint8_t i = 0; i < length; i++)
+         data[i] = packet[5 + i];
+     return true;
+ }
+
  void TrackMessage::setCanId(uint32_t id)
  {
      prio = (id >> 25) & 0x0F;
