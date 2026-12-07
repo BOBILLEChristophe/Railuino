@@ -8,10 +8,6 @@ Ce dossier contient des exemples complémentaires pour la gestion de la rétrosi
 
 ## 1. Included Sketches / Programmes inclus
 
-### `CAN-S88-sniffer`
-* **EN:** Listens to S88 feedback events (`Marklin::Cmd::S88Event` / `0x11`) circulating on the CAN bus and forwards every contact change to a PC over USB Serial (`115200` baud) in CSV format: `S88;<contact>;<new_state>`.
-* **FR :** Écoute les événements de rétrosignalisation S88 (`Marklin::Cmd::S88Event` / `0x11`) circulant sur le bus CAN et transmet chaque changement d'état vers un PC via le port Série USB (`115200` bauds) au format CSV : `S88;<contact>;<nouvel_etat>`.
-
 ### `S88-to-CAN-Bridge`
 * **EN:** Reads physical S88 shift-register modules wired directly to the microcontroller (via `TrackReporterS88`), broadcasts state changes onto the Märklin CAN bus as official `0x11` frames, and answers on-demand CAN polling queries (`0x10` / `0x11`). The chain is read with `reporter.update()`, one module per turn of `loop()`, so the CAN frames keep being handled even with 32 modules.
 * **FR :** Lit des modules S88 filaires branchés directement sur le microcontrôleur (via `TrackReporterS88`), diffuse les changements d'état sur le bus CAN Märklin sous forme de trames officielles `0x11`, et répond aux requêtes d'interrogation CAN à la demande (`0x10` / `0x11`). La chaîne est lue avec `reporter.update()`, un module par tour de `loop()` : les trames CAN continuent d'être traitées, même avec 32 modules.
@@ -20,9 +16,13 @@ Ce dossier contient des exemples complémentaires pour la gestion de la rétrosi
 * **EN:** Reads physical S88 shift-register modules wired directly to the board (via `TrackReporterS88`, without any CAN bus interface) and prints contact changes along with a grouped 16-bit binary overview (`Mod 1: 0010 0000 1000 0000`) to the Serial Monitor (`115200` baud).
 * **FR :** Lit des modules S88 filaires câblés directement sur la carte (via `TrackReporterS88`, sans aucune interface bus CAN) et affiche dans le moniteur série (`115200` bauds) les changements d'état ainsi qu'une vue binaire groupée sur 16 bits (`Mod 1: 0010 0000 1000 0000`).
 
-### `L88-Config`
-* **EN:** Uses a Link S88 (Märklin L88, 60883) without a Central Station, with the `LinkS88` class: finds it on the CAN bus, wakes it up if it sleeps, reads the description of its settings, sends the wanted number of modules for each bus (`BUS1_MODULES`… at the top of the sketch) when they differ, and prints every contact change with its bus, module and input. Type `p` to print the settings again. On Uno / Mega the texts of the settings are not kept (RAM).
-* **FR :** Utilise un Link S88 (Märklin L88, 60883) sans Central Station, avec la classe `LinkS88` : le trouve sur le bus CAN, le réveille s'il dort, lit la description de ses réglages, envoie le nombre de modules voulu pour chaque bus (`BUS1_MODULES`… en tête du programme) s'il diffère, et affiche chaque changement de contact avec son bus, son module et son entrée. Tapez `p` pour réafficher les réglages. Sur Uno / Mega, les textes des réglages ne sont pas gardés (RAM).
+### `L88-Monitor`
+* **EN:** Uses a Link S88 (Märklin L88, 60883) without a Central Station, with the `LinkS88` class: finds it on the CAN bus, wakes it up if it sleeps, reads the description of its settings, sends the wanted number of modules for each bus (`BUS1_MODULES`… at the top of the sketch) when they differ, and prints every contact change with its bus, module and input. Commands in the Serial Monitor: `p` prints the settings again, `s<channel>=<value>` changes a setting (e.g. `s2=3`: 3 modules on bus 1; line ending "New Line"), `c` (ESP32) the counters of the CAN bus. On Uno / Mega the texts of the settings are not kept (RAM): the numbers of the 12 settings are listed at the top of the sketch. Formerly `L88-Config`.
+* **FR :** Utilise un Link S88 (Märklin L88, 60883) sans Central Station, avec la classe `LinkS88` : le trouve sur le bus CAN, le réveille s'il dort, lit la description de ses réglages, envoie le nombre de modules voulu pour chaque bus (`BUS1_MODULES`… en tête du programme) s'il diffère, et affiche chaque changement de contact avec son bus, son module et son entrée. Commandes dans le moniteur série : `p` réaffiche les réglages, `s<canal>=<valeur>` change un réglage (par ex. `s2=3` : 3 modules sur le bus 1 ; fin de ligne « Nouvelle ligne »), `c` (ESP32) les compteurs du bus CAN. Sur Uno / Mega, les textes des réglages ne sont pas gardés (RAM) : les numéros des 12 réglages sont rappelés en tête du programme. Anciennement `L88-Config`.
+
+### `L88-WiFiConfig` (ESP32)
+* **EN:** Sets a Link S88 from the browser. The ESP32 finds the L88 (`LinkS88` class) and serves a web page built from the descriptions the L88 sends: every setting, translated into French, with its limits (*Appliquer* sends it; the L88 answers accepted or refused and keeps it after a power cut), the state of the contacts per bus and module, and the last S88 events. No Internet connection is needed: the page is served by the ESP32 on your WiFi network (`secrets.h`, copy of `secrets.h.example`) or, without a network after 15 s, on its own access point `Railuino-L88` (password `railuino`, http://192.168.4.1/). The Serial Monitor gives the address of the page.
+* **FR :** Règle un Link S88 depuis le navigateur. L'ESP32 trouve le L88 (classe `LinkS88`) et sert une page web construite à partir des descriptions que le L88 envoie : chaque réglage, traduit en français, avec ses limites (*Appliquer* l'envoie ; le L88 répond accepté ou refusé et le garde après une coupure), l'état des contacts par bus et par module, et les derniers événements S88. Aucune connexion Internet n'est nécessaire : la page est servie par l'ESP32 sur votre réseau WiFi (`secrets.h`, copie de `secrets.h.example`) ou, sans réseau au bout de 15 s, sur son propre point d'accès `Railuino-L88` (mot de passe `railuino`, http://192.168.4.1/). Le moniteur série donne l'adresse de la page.
 
 ### `L88-Stop`
 * **EN:** Stops a locomotive when it reaches a feedback contact read by a Link S88 (Märklin L88, 60883) on the same CAN bus. The watched contact (`CONTACT`: 1-16 for the L88 inputs, 1001… bus 1, 2001… bus 2, 3001… bus 3), the locomotive (`LOCO`, e.g. `Marklin::Addr::MFX + 7`) and optionally the L88 identifier (`L88_DEVICE`) are `constexpr` at the top of the sketch. Railuino only listens: the L88 must already be configured (it keeps its settings).
@@ -71,12 +71,7 @@ Ce dossier contient des exemples complémentaires pour la gestion de la rétrosi
 
 ## 3. Serial Output Format / Format de sortie Série (`115200` baud)
 
-* **`CAN-S88-sniffer`** outputs incoming bus events:
-  ```text
-  READY;CAN-S88-sniffer
-  S88;1;1
-  S88;1;0
-  ```
+* To see the S88 events sent by a Link S88 or a Central Station, as CSV for a program on the PC, use **`06.Tools/Monitor`** with `CSV = true` (formerly `S88_sniffer`): `S88;<device>;<contact>;<state>`. / Pour voir les événements S88 envoyés par un Link S88 ou une Central Station, en CSV pour un programme sur le PC, utilisez **`06.Tools/Monitor`** avec `CSV = true` (anciennement `S88_sniffer`).
 * **`S88-to-CAN-Bridge`** outputs transmitted bus events:
   ```text
   READY;S88-to-CAN-Bridge

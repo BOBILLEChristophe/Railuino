@@ -32,7 +32,7 @@
  * Not for a Link S88 (Märklin L88, 60883): the L88 reads its own S88
  * modules and sends their changes on the CAN bus (S88 events, command
  * 0x11), received with TrackController::onMessage(); see the examples
- * 05.S88/L88-Stop and 05.S88/S88_sniffer.
+ * 05.S88/L88-Stop, 05.S88/L88-Monitor and 06.Tools/Monitor.
  *
  * S88 is basically a long shift register where each bit corresponds to a
  * single contact on the track. Flip-flops on each S88 board make sure

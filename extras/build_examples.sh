@@ -20,7 +20,7 @@ for dir in examples/*/*/; do
     dir=${dir%/}
     name=$(basename "$dir")
     case "$name" in
-        WebControl | TcpCommand | Mcp2515OnEsp32 | Cs2Gateway) envs="esp32dev" ;;
+        WebControl | TcpCommand | Mcp2515OnEsp32 | Cs2Gateway | L88-WiFiConfig | CanSelfTest) envs="esp32dev" ;;
         *) envs="esp32dev uno megaatmega2560" ;;
     esac
 
