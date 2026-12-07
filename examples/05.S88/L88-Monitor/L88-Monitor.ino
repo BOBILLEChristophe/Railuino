@@ -1,5 +1,5 @@
 /*
- * Railuino - L88-Config
+ * Railuino - L88-Monitor
  *
  * Copyright (C) 2026 christophe bobille
  *
@@ -27,6 +27,17 @@
  *   - Chaque contact qui change s'affiche : numéro (1-16 : entrées du L88,
  *     1001... bus 1, 2001... bus 2, 3001... bus 3), bus, module, entrée.
  *   - Tapez "p" dans la console pour réafficher les réglages.
+ *   - Tapez "s<canal>=<valeur>" puis Entrée pour changer un réglage (fin de
+ *     ligne "Nouvelle ligne" dans le moniteur série), par
+ *     exemple "s2=3" : 3 modules sur le bus 1. Les numéros des réglages :
+ *       1 entrées 1-16 (0 individuelles)   7 cycle du bus 3 (ms)
+ *       2 modules sur le bus 1 (RJ45-1)     8 durée d'un bit S88 (µs)
+ *       3 modules sur le bus 2 (RJ45-2)     9 cycle des entrées 1-16 (ms)
+ *       4 modules sur le bus 3 (6 broches) 10 cycle du clavier (ms)
+ *       5 cycle du bus 1 (ms)              11 colonnes du clavier
+ *       6 cycle du bus 2 (ms)              12 lignes du clavier
+ *   - Version ESP32 avec une page de réglage dans le navigateur, par le
+ *     WiFi : 05.S88/L88-WiFiConfig.
  *
  * Le L88 est alimenté par sa prise mini-DIN : 18 à 19 V continu sur la
  * broche 1, comme sur un réseau Märklin (son sélecteur 5 V / 12 V ne règle
@@ -48,6 +59,17 @@
  *   - Each contact that changes is printed: number (1-16: inputs of the
  *     L88, 1001... bus 1, 2001... bus 2, 3001... bus 3), bus, module, input.
  *   - Type "p" in the console to print the settings again.
+ *   - Type "s<channel>=<value>" then Enter to change a setting (line
+ *     ending "New Line" in the Serial Monitor), e.g.
+ *     "s2=3": 3 modules on bus 1. Numbers of the settings:
+ *       1 inputs 1-16 (0 single)           7 cycle of bus 3 (ms)
+ *       2 modules on bus 1 (RJ45-1)         8 S88 bit time (µs)
+ *       3 modules on bus 2 (RJ45-2)         9 cycle of inputs 1-16 (ms)
+ *       4 modules on bus 3 (6-pin)         10 keyboard cycle (ms)
+ *       5 cycle of bus 1 (ms)              11 keyboard columns
+ *       6 cycle of bus 2 (ms)              12 keyboard rows
+ *   - ESP32 version with a settings page in the browser, over WiFi:
+ *     05.S88/L88-WiFiConfig.
  *
  * The L88 is powered through its mini-DIN socket: 18 to 19 V DC on pin 1,
  * as on a Märklin layout (its 5 V / 12 V switch only sets the supply of
@@ -175,6 +197,47 @@ void apply(uint8_t channel, uint16_t wanted)
   }
 }
 
+// FR : "p" réglages, "s<canal>=<valeur>" un réglage, "c" compteurs CAN.
+// EN : "p" settings, "s<channel>=<value>" one setting, "c" CAN counters.
+void command(const char *line)
+{
+  if (line[0] == 'p' && line[1] == 0)
+    l88.printTo(Serial);
+#if defined(ARDUINO_ARCH_ESP32) && USE_IDF_TWAI
+  // FR : trames perdues, erreurs, bus-off / EN : frames lost, errors, bus-off
+  else if (line[0] == 'c' && line[1] == 0)
+    can.printStatus(Serial);
+#endif
+  else if (line[0] == 's')
+  {
+    char *end = nullptr;
+    const long channel = strtol(line + 1, &end, 10);
+    if (end == line + 1 || *end != '=')
+    {
+      Serial.println(F("Usage: s<channel>=<value>, e.g. s2=3"));
+      return;
+    }
+    const char *text = end + 1;
+    const long value = strtol(text, &end, 10);
+    if (end == text || *end != 0 || channel < 1 || channel > 255 || value < 0 || value > 65535)
+    {
+      Serial.println(F("Usage: s<channel>=<value>, e.g. s2=3"));
+      return;
+    }
+    if (!l88.present())
+      Serial.println(F("Link S88 not found yet"));
+    else if (!l88.setChannel(static_cast<uint8_t>(channel), static_cast<uint16_t>(value)))
+    {
+      Serial.print(F("Setting "));
+      Serial.print(channel);
+      Serial.println(F(" : value out of the limits of the L88"));
+    }
+    // FR : sinon la réponse arrive dans onChannelResult() / EN : else the answer comes in onChannelResult()
+  }
+  else if (line[0] != 0)
+    Serial.println(F("Commands: p (settings), s<channel>=<value> (change a setting)"));
+}
+
 // ============================================================================
 // SETUP & LOOP
 // ============================================================================
@@ -225,15 +288,27 @@ void loop()
     Serial.println(F("Link S88 lost"));
   }
 
-  if (Serial.available() > 0)
+  // FR : commandes de la console, une ligne à la fois / EN : console commands, one line at a time
+  static char line[16];
+  static uint8_t len = 0;
+  while (Serial.available() > 0)
   {
     const char c = Serial.read();
-    if (c == 'p')
-      l88.printTo(Serial);
-#if defined(ARDUINO_ARCH_ESP32) && USE_IDF_TWAI
-    // FR : trames perdues, erreurs, bus-off / EN : frames lost, errors, bus-off
-    if (c == 'c')
-      can.printStatus(Serial);
-#endif
+    // FR : "p" et "c" seuls marchent aussi sans fin de ligne / EN : "p" and "c" alone work without line ending too
+    if (len == 0 && (c == 'p' || c == 'c'))
+    {
+      const char one[2] = {c, 0};
+      command(one);
+      continue;
+    }
+    if (c != '\n' && c != '\r')
+    {
+      if (len < sizeof(line) - 1)
+        line[len++] = c;
+      continue;
+    }
+    line[len] = 0;
+    len = 0;
+    command(line);
   }
 }

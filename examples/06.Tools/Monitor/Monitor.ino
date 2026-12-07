@@ -15,22 +15,59 @@
  */
 
 /*
- * Prints what the other devices (MS2, CS2...) send on the bus, with the
- * locomotive commands decoded. Drive a locomotive from the MS2 to read
- * its current address (Loc-ID), e.g. after the MS2 gave it a new MFX SID.
+ * FR — Sniffer du bus CAN Märklin
  *
- * Affiche ce que les autres appareils (MS2, CS2...) envoient sur le bus,
- * avec les commandes de locomotive décodées. Pilotez une loco depuis la
- * MS2 pour lire son adresse actuelle (Loc-ID), par exemple après que la
- * MS2 lui a donné un nouveau SID MFX.
+ * Écoute le bus sans rien commander et affiche chaque trame des autres
+ * appareils (CS2/CS3, MS2, Gleisbox, Link S88...), brute puis traduite :
+ * commande système, loco (adresse, vitesse, sens, fonction), CV,
+ * accessoire, événement S88 (appareil, contact, bus, module, entrée, durée
+ * de l'état précédent), ping (version et type d'appareil), bootloader,
+ * description d'appareil... Les autres commandes restent en brut.
  *
- *   8B23 R 04 6 00 00 40 07 00 64   loco 0x4007 (16391) speed 100
+ *   hash R cmd lg données                    traduction
+ *   8B23   04 6 00 00 40 07 00 64             loco 0x4007 (16391) speed 100
+ *   CF32 R 11 8 00 8A 03 F4 00 01 1A 68       S88 device 138 contact 1012 (bus 1, module 1, input 12) occupied, previous state 67.60 s
+ *
+ * R : réponse (bit de réponse du protocole) ; sans R : demande ou commande.
+ * Pilotez une loco depuis la MS2 pour lire son adresse actuelle (Loc-ID),
+ * par exemple après que la MS2 lui a donné un nouveau SID MFX.
+ *
+ * Seul sur le bus, le sniffer n'entend rien : il faut au moins un appareil
+ * qui émet (centrale, MS2...). Un Link S88 seul attend un maître et
+ * n'envoie pas ses contacts (voir 05.S88/L88-Monitor).
+ *
+ * CSV = true : seuls les événements S88 sont écrits, une ligne par contact,
+ * pour un programme sur le PC : S88;<appareil>;<contact>;<état> (1 occupé).
+ *
+ * EN — Sniffer of the Märklin CAN bus
+ *
+ * Listens to the bus without sending anything and prints every frame of
+ * the other devices (CS2/CS3, MS2, Gleisbox, Link S88...), raw then
+ * translated: system command, locomotive (address, speed, direction,
+ * function), CV, accessory, S88 event (device, contact, bus, module, input,
+ * duration of the former state), ping (version and device type),
+ * bootloader, device description... Other commands stay raw.
+ *
+ * R: answer (response bit of the protocol); no R: request or command.
+ * Drive a locomotive from the MS2 to read its current address (Loc-ID),
+ * e.g. after the MS2 gave it a new MFX SID.
+ *
+ * Alone on the bus, the sniffer hears nothing: at least one device must
+ * send (command station, MS2...). A Link S88 alone waits for a master and
+ * does not send its contacts (see 05.S88/L88-Monitor).
+ *
+ * CSV = true: only the S88 events are written, one line per contact, for
+ * a program on the PC: S88;<device>;<contact>;<state> (1 occupied).
  */
 
 #if defined(ARDUINO_ARCH_AVR)
 #include <ACAN2515.h> // Uno / Mega: lets the Arduino IDE find the MCP2515 library
 #endif
 #include <Railuino.h>
+
+// FR : true : événements S88 seuls, en CSV ; false : toutes les trames.
+// EN : true: S88 events only, as CSV; false: every frame.
+constexpr bool CSV = false;
 
 #if defined(ARDUINO_ARCH_ESP32)
 // CAN pins of the ESP32 (TWAI controller).
@@ -53,71 +90,427 @@ TrackController ctrl(can, 0, false);
 TrackController ctrl(0, false);
 #endif
 
+// ============================================================================
+// FR : outils d'affichage / EN : printing helpers
+// ============================================================================
+
+uint16_t word16(const TrackMessage &m, uint8_t i)
+{
+  return (static_cast<uint16_t>(m.data[i]) << 8) | m.data[i + 1];
+}
+
+void printHex(uint32_t value, uint8_t digits)
+{
+  Serial.print(F("0x"));
+  for (int8_t d = digits - 1; d >= 0; d--)
+    Serial.print((value >> (4 * d)) & 0x0F, HEX);
+}
+
+// FR : UID de la trame, « all » pour 0 / EN : UID of the frame, "all" for 0
+void printUid(const TrackMessage &m)
+{
+  const uint32_t uid = m.uid();
+  if (uid == 0)
+    Serial.print(F("all"));
+  else
+    printHex(uid, 8);
+}
+
 void printLoco(const TrackMessage &m)
 {
-  Serial.print(F("   loco 0x"));
-  Serial.print(m.uid(), HEX);
+  Serial.print(F("loco "));
+  printHex(m.uid(), 4);
   Serial.print(F(" ("));
   Serial.print(m.uid());
   Serial.print(F(")"));
 }
 
-void onCanMessage(const TrackMessage &m, void *)
+// FR : durée en 10 ms, en secondes / EN : duration in 10 ms, in seconds
+void printDuration(uint16_t d)
 {
-  Serial.print(m); // raw message: hash, R (response), command, length, data
+  Serial.print(d / 100);
+  Serial.print('.');
+  if (d % 100 < 10)
+    Serial.print('0');
+  Serial.print(d % 100);
+  Serial.print(F(" s"));
+}
 
-  if (m.response)
+// FR : numéro de CV dans data[4..5] (index en haut) / EN : CV number in data[4..5] (index on top)
+void printCv(const TrackMessage &m)
+{
+  Serial.print(F(" CV "));
+  Serial.print(word16(m, 4) & 0x03FF);
+  const uint8_t index = m.data[4] >> 2;
+  if (index != 0)
   {
-    Serial.println();
+    Serial.print(F(" index "));
+    Serial.print(index);
+  }
+}
+
+/*
+ * FR : nom du type d'appareil (réponse au ping), comme BusDevices.
+ * EN : name of the device type (answer to the ping), as BusDevices.
+ */
+const __FlashStringHelper *typeName(uint16_t type)
+{
+  switch (type)
+  {
+  case Marklin::Device::TrackFormatProcessor:
+    return F("track format processor / booster");
+  case Marklin::Device::Gleisbox:
+  case Marklin::Device::GleisboxNew:
+    return F("Gleisbox");
+  case Marklin::Device::Connect6021:
+    return F("Connect 6021");
+  case Marklin::Device::MS2:
+    return F("Mobile Station 2");
+  case Marklin::Device::LinkS88:
+    return F("Link S88 / S88 gateway");
+  case Marklin::Device::Wireless:
+    return F("wireless device");
+  case Marklin::Device::CS2Master:
+    return F("Central Station 2/3 (master)");
+  case Marklin::Device::Railuino:
+    return F("Railuino");
+  default:
+    if (type >= 0x0031 && type <= 0x003F)
+      return F("Mobile Station 2");
+    return F("unknown type");
+  }
+}
+
+// ============================================================================
+// FR : traduction par commande / EN : translation per command
+// ============================================================================
+
+void printSystem(const TrackMessage &m)
+{
+  if (m.length < 5)
+  {
+    Serial.print(F("system"));
     return;
   }
-
-  switch (m.command)
+  const uint8_t sub = m.data[4];
+  switch (sub)
   {
-  case Marklin::Cmd::Speed:
-    if (m.length == 6)
+  case Marklin::SysCmd::Stop:
+    Serial.print(F("power off (stop)"));
+    break;
+  case Marklin::SysCmd::Go:
+    Serial.print(F("power on (go)"));
+    break;
+  case Marklin::SysCmd::Halt:
+    Serial.print(F("halt: every locomotive stops"));
+    break;
+  case Marklin::SysCmd::LocoEmergency:
+    Serial.print(F("emergency stop of "));
+    printLoco(m);
+    return;
+  case Marklin::SysCmd::LocoCycleEnd:
+    Serial.print(F("end of cycle of "));
+    printLoco(m);
+    return;
+  case Marklin::SysCmd::LocoProtocol:
+    Serial.print(F("track protocol of "));
+    printLoco(m);
+    return;
+  case Marklin::SysCmd::AccessoryTime:
+    Serial.print(F("switching time of the accessories"));
+    break;
+  case Marklin::SysCmd::MfxFastRead:
+    Serial.print(F("MFX fast read"));
+    break;
+  case Marklin::SysCmd::TrackProtocol:
+    Serial.print(F("track protocols"));
+    break;
+  case Marklin::SysCmd::MfxRegCounter:
+    Serial.print(F("MFX re-registration counter"));
+    break;
+  case Marklin::SysCmd::Overload:
+    Serial.print(F("OVERLOAD"));
+    if (m.length >= 6)
     {
-      printLoco(m);
-      Serial.print(F(" speed "));
-      Serial.print((static_cast<uint16_t>(m.data[4]) << 8) | m.data[5]);
+      Serial.print(F(", channel "));
+      Serial.print(m.data[5]);
     }
     break;
+  case Marklin::SysCmd::Status:
+    Serial.print(F("channel"));
+    if (m.length >= 6)
+    {
+      Serial.print(' ');
+      Serial.print(m.data[5]);
+    }
+    if (m.length == 8)
+    {
+      Serial.print(F(" = "));
+      Serial.print(word16(m, 6));
+    }
+    else if (m.response && m.length == 7)
+      Serial.print(m.data[6] ? F(" accepted") : F(" refused"));
+    break;
+  case Marklin::SysCmd::Identifier:
+    Serial.print(F("identifier"));
+    if (m.length >= 7)
+    {
+      Serial.print(' ');
+      Serial.print(word16(m, 5));
+    }
+    break;
+  case Marklin::SysCmd::MfxSeek:
+    Serial.print(F("MFX seek"));
+    break;
+  case Marklin::SysCmd::Reset:
+    Serial.print(F("system reset"));
+    break;
+  default:
+    Serial.print(F("system, sub-command "));
+    printHex(sub, 2);
+    break;
+  }
+  Serial.print(F(", device "));
+  printUid(m);
+}
+
+// FR : événement S88 (0x11, 8 octets) / EN : S88 event (0x11, 8 bytes)
+void printS88Event(const TrackMessage &m)
+{
+  const uint16_t device = word16(m, 0);
+  const uint16_t contact = word16(m, 2);
+  Serial.print(F("S88 device "));
+  Serial.print(device);
+  Serial.print(F(" contact "));
+  Serial.print(contact);
+  if (LinkS88::busOf(contact) != 0)
+  {
+    Serial.print(F(" (bus "));
+    Serial.print(LinkS88::busOf(contact));
+    Serial.print(F(", module "));
+    Serial.print(LinkS88::moduleOf(contact));
+    Serial.print(F(", input "));
+    Serial.print(LinkS88::inputOf(contact));
+    Serial.print(')');
+  }
+  Serial.print(m.data[5] ? F(" occupied") : F(" free"));
+  const uint16_t duration = word16(m, 6);
+  if (duration != 0xFFFF)
+  {
+    Serial.print(F(", previous state "));
+    printDuration(duration);
+  }
+}
+
+void describe(const TrackMessage &m)
+{
+  switch (m.command)
+  {
+  case Marklin::Cmd::System:
+    printSystem(m);
+    break;
+  case Marklin::Cmd::Discovery:
+    Serial.print(F("MFX discovery"));
+    break;
+  case Marklin::Cmd::Bind:
+    Serial.print(F("MFX bind, UID "));
+    printUid(m);
+    if (m.length >= 6)
+    {
+      Serial.print(F(", SID "));
+      Serial.print(word16(m, 4));
+    }
+    break;
+  case Marklin::Cmd::Verify:
+    Serial.print(F("MFX verify, UID "));
+    printUid(m);
+    break;
+  case Marklin::Cmd::Speed:
+    printLoco(m);
+    if (m.length == 6)
+    {
+      Serial.print(F(" speed "));
+      Serial.print(word16(m, 4));
+    }
+    else
+      Serial.print(F(" speed?"));
+    break;
   case Marklin::Cmd::Direction:
+    printLoco(m);
     if (m.length == 5)
     {
-      printLoco(m);
       Serial.print(F(" direction "));
       Serial.print(m.data[4]);
     }
+    else
+      Serial.print(F(" direction?"));
     break;
   case Marklin::Cmd::Function:
-    if (m.length == 6)
+    printLoco(m);
+    if (m.length >= 6)
     {
-      printLoco(m);
       Serial.print(F(" function "));
       Serial.print(m.data[4]);
       Serial.print(m.data[5] ? F(" on") : F(" off"));
     }
+    else if (m.length == 5)
+    {
+      Serial.print(F(" function "));
+      Serial.print(m.data[4]);
+      Serial.print('?');
+    }
+    break;
+  case Marklin::Cmd::ReadConfig:
+    Serial.print(F("read "));
+    printLoco(m);
+    if (m.length >= 6)
+      printCv(m);
+    if (m.response && m.length >= 7)
+    {
+      Serial.print(F(" = "));
+      Serial.print(m.data[6]);
+    }
+    else if (m.response)
+      Serial.print(F(" not read"));
+    break;
+  case Marklin::Cmd::WriteConfig:
+    Serial.print(F("write "));
+    printLoco(m);
+    if (m.length >= 7)
+    {
+      printCv(m);
+      Serial.print(F(" = "));
+      Serial.print(m.data[6]);
+    }
     break;
   case Marklin::Cmd::Accessory:
-    if (m.length >= 6)
+    Serial.print(F("accessory "));
+    printHex(m.uid(), 4);
+    if (m.length >= 5)
     {
-      Serial.print(F("   accessory 0x"));
-      Serial.print(m.uid(), HEX);
       Serial.print(F(" position "));
       Serial.print(m.data[4]);
     }
+    if (m.length >= 6)
+      Serial.print(m.data[5] ? F(" power on") : F(" power off"));
     break;
-  case Marklin::Cmd::System:
-    if (m.length >= 5 && m.data[4] == Marklin::SysCmd::Go)
-      Serial.print(F("   power on"));
-    else if (m.length >= 5 && m.data[4] == Marklin::SysCmd::Stop)
-      Serial.print(F("   power off"));
+  case Marklin::Cmd::S88Poll:
+    Serial.print(F("S88 polling, device "));
+    printUid(m);
+    if (m.length >= 5)
+    {
+      Serial.print(F(", modules "));
+      Serial.print(m.data[4]);
+    }
+    break;
+  case Marklin::Cmd::S88Event:
+    if (m.length == 8)
+      printS88Event(m);
+    else if (m.length >= 4)
+    {
+      Serial.print(F("S88 state query, device "));
+      Serial.print(word16(m, 0));
+      Serial.print(F(" contact "));
+      Serial.print(word16(m, 2));
+    }
     break;
   case Marklin::Cmd::Ping:
-    Serial.print(F("   ping"));
+    if (m.response && m.length == 8)
+    {
+      Serial.print(F("ping answer, UID "));
+      printUid(m);
+      Serial.print(F(", version "));
+      Serial.print(m.data[4]);
+      Serial.print('.');
+      Serial.print(m.data[5]);
+      Serial.print(F(", "));
+      Serial.print(typeName(word16(m, 6)));
+    }
+    else
+      Serial.print(F("ping: who is on the bus?"));
     break;
+  case Marklin::Cmd::Bootloader:
+    Serial.print(F("bootloader"));
+    if (m.length == 0)
+      Serial.print(F(" query (all)"));
+    else
+    {
+      Serial.print(F(", device "));
+      printUid(m);
+      if (m.length >= 5)
+      {
+        Serial.print(F(", byte "));
+        printHex(m.data[4], 2);
+      }
+      if (m.response)
+        Serial.print(F(" (asleep in its bootloader)"));
+    }
+    break;
+  case Marklin::Cmd::StatusData:
+    // FR : paquets : numéro dans le hash (0x0301...) / EN : packets: number in the hash
+    if (m.response && m.length == 8 && m.hash >= 0x0301 && m.hash < 0x0340)
+    {
+      Serial.print(F("description, packet "));
+      Serial.print(m.hash - 0x0300);
+    }
+    else
+    {
+      Serial.print(m.response ? F("description end, device ") : F("description request, device "));
+      printUid(m);
+      if (m.length >= 5)
+      {
+        Serial.print(F(", index "));
+        Serial.print(m.data[4]);
+      }
+      if (m.response && m.length >= 6)
+      {
+        Serial.print(F(", "));
+        Serial.print(m.data[5]);
+        Serial.print(F(" packets"));
+      }
+    }
+    break;
+  case Marklin::Cmd::ConfigData:
+    Serial.print(F("config data query"));
+    if (m.length > 0)
+    {
+      Serial.print(F(" \""));
+      for (uint8_t i = 0; i < m.length; i++)
+        if (m.data[i] >= 0x20 && m.data[i] < 0x7F)
+          Serial.print(static_cast<char>(m.data[i]));
+      Serial.print('"');
+    }
+    break;
+  case Marklin::Cmd::ConfigDataStream:
+    Serial.print(F("config data stream"));
+    break;
+  default:
+    break; // FR : brut seulement / EN : raw only
   }
+}
+
+void onCanMessage(const TrackMessage &m, void *)
+{
+  if (CSV)
+  {
+    if (m.command == Marklin::Cmd::S88Event && m.length == 8)
+    {
+      Serial.print(F("S88;"));
+      Serial.print(word16(m, 0));
+      Serial.print(';');
+      Serial.print(word16(m, 2));
+      Serial.print(';');
+      Serial.println(m.data[5]);
+    }
+    return;
+  }
+
+  Serial.print(m); // FR : brut : hash, R, commande, longueur, données / EN : raw
+  // FR : aligne la traduction / EN : aligns the translation
+  for (uint8_t i = m.length; i < 8; i++)
+    Serial.print(F("   "));
+  Serial.print(F("   "));
+  describe(m);
   Serial.println();
 }
 
@@ -128,11 +521,17 @@ void setup()
     ;
   ctrl.onMessage(onCanMessage);
 #if defined(ARDUINO_ARCH_ESP32)
-  ctrl.begin(CAN_RX, CAN_TX);
+  const bool ok = ctrl.begin(CAN_RX, CAN_TX);
 #else
-  ctrl.begin(); // MCP2515 (SPI)
+  const bool ok = ctrl.begin(); // MCP2515 (SPI)
 #endif
-  Serial.println(F("Listening to the CAN bus..."));
+  if (!ok)
+  {
+    Serial.println(CSV ? F("ERR;CAN_INIT_FAILED") : F("CAN bus not started: check the wiring (and the quartz of the MCP2515)"));
+    while (true)
+      delay(1000);
+  }
+  Serial.println(CSV ? F("READY;Monitor") : F("Listening to the CAN bus..."));
 }
 
 void loop()

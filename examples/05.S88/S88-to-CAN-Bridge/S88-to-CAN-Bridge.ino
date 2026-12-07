@@ -107,8 +107,8 @@ void sendS88Event(uint16_t contact, uint8_t oldState, uint8_t newState, bool isR
 
   ctrl.sendMessage(m);
 
-  // Optional debug trace on Serial (same CSV format as CAN-S88-sniffer)
-  // Trace optionnelle sur le port Série (même format CSV que CAN-S88-sniffer)
+  // Optional debug trace on Serial (CSV, as 06.Tools/Monitor with CSV = true)
+  // Trace optionnelle sur le port Série (CSV, comme 06.Tools/Monitor avec CSV = true)
   Serial.print(F("TX;S88;"));
   Serial.print(contact);
   Serial.print(';');

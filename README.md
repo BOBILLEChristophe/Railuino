@@ -172,7 +172,7 @@ ctrl.poll();
 if (l88.described() && !done) { l88.setChannel(LinkS88::BUS1_LENGTH, 2); done = true; }
 ```
 
-Le L88 garde ses réglages après une coupure. Il est alimenté par sa prise mini-DIN : 18 à 19 V continu sur la broche 1, comme sur un réseau Märklin (son sélecteur 5 V / 12 V ne règle que l'alimentation de ses modules S88). Voir `examples/05.S88/L88-Config`.
+Le L88 garde ses réglages après une coupure. Il est alimenté par sa prise mini-DIN : 18 à 19 V continu sur la broche 1, comme sur un réseau Märklin (son sélecteur 5 V / 12 V ne règle que l'alimentation de ses modules S88). Voir `examples/05.S88/L88-Monitor` (moniteur série, toutes cartes) et `examples/05.S88/L88-WiFiConfig` (page de réglage dans le navigateur, ESP32).
 
 ## Exemples
 
@@ -200,12 +200,13 @@ Dans `examples/06.Tools`, les outils d'exploitation et de diagnostic du bus, pou
 | Exemple | Rôle |
 |---|---|
 | BusDevices | Inventaire du bus : envoie un ping et liste les appareils qui répondent (UID, hash, version, type traduit : Gleisbox, MS2, Link S88, CS2/CS3…) |
-| Monitor | Affiche et décode ce que la MS2 envoie (adresse actuelle d'une loco…) |
+| Monitor | Sniffer : affiche et traduit les trames du bus (système, locos, CV, accessoires, événements S88, ping, descriptions…) ; option CSV pour les événements S88 |
 | TestAddressLoco | Cherche les adresses MFX occupées : allume les fonctions de chaque adresse, l'une après l'autre |
+| CanSelfTest | ESP32 : diagnostic du bus CAN sans multimètre (broche RX, auto-test du transceiver, acquittement par un autre appareil) |
 | Cs2Gateway | ESP32 : passerelle CAN ↔ Ethernet d'une CS2 (TCP 15731, UDP 15731/15730) ; Rocrail, iTrain, JMRI pilotent la Gleisbox et le bus par WiFi |
  Détails dans [examples/06.Tools/README.md](examples/06.Tools/README.md).
 
-Dans `examples/05.S88` : `L88-Config` (trouve, règle et lit un Link S88), `L88-Stop` (arrête une loco sur un contact du L88), `S88_sniffer`, `S88-Local-Monitor` et `S88-to-CAN-Bridge` (modules S88 câblés directement). Détails dans [examples/05.S88/README.md](examples/05.S88/README.md).
+Dans `examples/05.S88` : `L88-Monitor` (trouve, règle et lit un Link S88, réglages par le moniteur série), `L88-WiFiConfig` (ESP32 : réglages du L88 dans le navigateur, sans Internet), `L88-Stop` (arrête une loco sur un contact du L88), `S88-Local-Monitor` et `S88-to-CAN-Bridge` (modules S88 câblés directement). Détails dans [examples/05.S88/README.md](examples/05.S88/README.md).
 
 TcpCommand et WebControl lisent les identifiants WiFi dans un fichier `secrets.h`, à créer dans le dossier de l'exemple à partir de `secrets.h.example`. Ce fichier est ignoré par Git.
 
@@ -239,7 +240,7 @@ Arduino / PlatformIO library to control a Märklin layout through its CAN bus (G
 - Include `<Railuino.h>` only. Incoming messages (MS2, feedback): `onMessage()` + `poll()`, see the `06.Tools/Monitor` example; text commands: `CommandParser`; protocol constants: `MarklinProtocol.h`. The constructor always takes the hash first: `TrackController(hash, debug = false, timeout_ms = 1000, loopback = false)`.
 - UID and hash (0.16): the controller has a device UID on the CAN bus, made once (ESP32: MAC address; AVR: chip serial number, or noise) and stored (Preferences / last 8 bytes of EEPROM); `setUid()` gives one. With hash `0`, the hash is computed from the UID as Märklin devices do, checked at start and on every received frame, and changed on a collision; pings are answered. See [extras/UID_et_hash.md](extras/UID_et_hash.md) (French).
 - MFX: `MfxRegistry` keeps UID -> Loc-ID; observer mode with an MS2 (learns its Bind messages), master mode without (Discovery, Bind, Verify). See `examples/03.Mfx`.
-- Link S88: `LinkS88` uses a Märklin L88 (60883) without a Central Station: finds it, wakes it up, reads the description of its settings, changes them (`setChannel()`), and decodes its contacts (`onContact()`), all in `ctrl.poll()`. See `examples/05.S88/L88-Config`.
+- Link S88: `LinkS88` uses a Märklin L88 (60883) without a Central Station: finds it, wakes it up, reads the description of its settings, changes them (`setChannel()`), and decodes its contacts (`onContact()`), all in `ctrl.poll()`. See `examples/05.S88/L88-Monitor` (Serial Monitor) and `05.S88/L88-WiFiConfig` (ESP32, settings page in the browser).
 - CAN drivers: `Esp32TwaiDriver` (ESP32 default, ACAN_ESP32), `Esp32IdfTwaiDriver` (ESP32, TWAI driver of the ESP-IDF: errata workarounds, bus-off recovery, counters, `setDropWhenAlone()`; `-DRAILUINO_ESP32_IDF_TWAI` makes it the default) and `Mcp2515Driver` (AVR default, also on ESP32). Pass one to `TrackController(can, hash)` to choose; derive `CanDriver` for another controller. ESP32 pins go to `begin(rx, tx)`.
 - **MCP2515 modules: check the quartz.** Most cheap modules have an 8 MHz quartz; the default is 16 MHz. Declare the driver: `Mcp2515Driver can(10, 2, 8000000UL); TrackController ctrl(can, 0xDF24);` (the examples have an `MCP2515_QUARTZ` constant). A `#define RAILUINO_MCP2515_QUARTZ` in the sketch has no effect; `-D RAILUINO_MCP2515_QUARTZ=...` build flags work with PlatformIO.
 - **Arduino IDE, Uno and Mega:** include `<ACAN2515.h>` before `<Railuino.h>`, otherwise the IDE does not find the library ("'ACAN2515' does not name a type").
