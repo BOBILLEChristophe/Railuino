@@ -33,8 +33,14 @@
  * par exemple après que la MS2 lui a donné un nouveau SID MFX.
  *
  * Seul sur le bus, le sniffer n'entend rien : il faut au moins un appareil
- * qui émet (centrale, MS2...). Un Link S88 seul attend un maître et
- * n'envoie pas ses contacts (voir 05.S88/L88-Monitor).
+ * qui émet (centrale, MS2...).
+ *
+ * Link S88 : sans CS2/CS3, il reste endormi dans son bootloader (la MS2
+ * réveille la Gleisbox, pas le L88) et n'envoie pas ses contacts. Avec
+ * WAKE_L88 = true (par défaut), le sniffer le réveille (classe LinkS88) :
+ * c'est alors la seule chose qu'il envoie sur le bus. Le L88 répond par
+ * ses descriptions (commande 0x1D), affichées elles aussi, puis envoie ses
+ * contacts. WAKE_L88 = false : le sniffer n'envoie rien du tout.
  *
  * CSV = true : seuls les événements S88 sont écrits, une ligne par contact,
  * pour un programme sur le PC : S88;<appareil>;<contact>;<état> (1 occupé).
@@ -53,8 +59,14 @@
  * e.g. after the MS2 gave it a new MFX SID.
  *
  * Alone on the bus, the sniffer hears nothing: at least one device must
- * send (command station, MS2...). A Link S88 alone waits for a master and
- * does not send its contacts (see 05.S88/L88-Monitor).
+ * send (command station, MS2...).
+ *
+ * Link S88: without a CS2/CS3 it stays asleep in its bootloader (the MS2
+ * wakes up the Gleisbox, not the L88) and sends no contacts. With
+ * WAKE_L88 = true (default), the sniffer wakes it up (LinkS88 class): it
+ * is then the only thing it sends. The L88 answers with its descriptions
+ * (command 0x1D), printed too, then sends its contacts. WAKE_L88 = false:
+ * the sniffer sends nothing at all.
  *
  * CSV = true: only the S88 events are written, one line per contact, for
  * a program on the PC: S88;<device>;<contact>;<state> (1 occupied).
@@ -68,6 +80,9 @@
 // FR : true : événements S88 seuls, en CSV ; false : toutes les trames.
 // EN : true: S88 events only, as CSV; false: every frame.
 constexpr bool CSV = false;
+// FR : true : réveille un Link S88 endormi, pour recevoir ses contacts.
+// EN : true: wakes up a sleeping Link S88, to receive its contacts.
+constexpr bool WAKE_L88 = true;
 
 #if defined(ARDUINO_ARCH_ESP32)
 // CAN pins of the ESP32 (TWAI controller).
@@ -89,6 +104,8 @@ TrackController ctrl(can, 0, false);
 #else
 TrackController ctrl(0, false);
 #endif
+
+LinkS88 l88(ctrl); // FR : réveil du L88 (WAKE_L88) / EN : wake-up of the L88 (WAKE_L88)
 
 // ============================================================================
 // FR : outils d'affichage / EN : printing helpers
@@ -437,13 +454,23 @@ void describe(const TrackMessage &m)
     {
       Serial.print(F(", device "));
       printUid(m);
-      if (m.length >= 5)
+      if (m.response && m.length == 8)
       {
-        Serial.print(F(", byte "));
-        printHex(m.data[4], 2);
+        // FR : réponse : version et type, comme au ping / EN : answer: version and type, as for the ping
+        Serial.print(F(", version "));
+        Serial.print(m.data[4]);
+        Serial.print('.');
+        Serial.print(m.data[5]);
+        Serial.print(F(", "));
+        Serial.print(typeName(word16(m, 6)));
+        Serial.print(F(" (in its bootloader)"));
       }
-      if (m.response)
-        Serial.print(F(" (asleep in its bootloader)"));
+      else if (m.length >= 5)
+      {
+        Serial.print(m.data[4] == 0x11 ? F(", leave the bootloader (0x11)") : F(", byte "));
+        if (m.data[4] != 0x11)
+          printHex(m.data[4], 2);
+      }
     }
     break;
   case Marklin::Cmd::StatusData:
@@ -531,6 +558,8 @@ void setup()
     while (true)
       delay(1000);
   }
+  if (WAKE_L88)
+    l88.begin(); // FR : cherche et réveille le L88 dans ctrl.poll() / EN : finds and wakes the L88 in ctrl.poll()
   Serial.println(CSV ? F("READY;Monitor") : F("Listening to the CAN bus..."));
 }
 
