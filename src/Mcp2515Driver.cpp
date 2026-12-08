@@ -18,9 +18,10 @@
  */
 
 #include "Mcp2515Driver.h"
-#include "Config.h" // RAILUINO_MCP2515_RX_BUFFER, RAILUINO_MCP2515_TX_BUFFER
 
 #if defined(RAILUINO_HAS_MCP2515)
+
+#include "Config.h" // RAILUINO_MCP2515_RX_BUFFER, RAILUINO_MCP2515_TX_BUFFER
 
 Mcp2515Driver *Mcp2515Driver::sInstance = nullptr;
 
