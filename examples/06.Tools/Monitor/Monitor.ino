@@ -24,11 +24,13 @@
  * de l'état précédent), ping (version et type d'appareil), bootloader,
  * description d'appareil... Les autres commandes restent en brut.
  *
- *   hash R cmd lg données                    traduction
- *   8B23   04 6 00 00 40 07 00 64             loco 0x4007 (16391) speed 100
- *   CF32 R 11 8 00 8A 03 F4 00 01 1A 68       S88 device 138 contact 1012 (bus 1, module 1, input 12) occupied, previous state 67.60 s
+ *   hash R cmd lg données                    émetteur traduction
+ *   8B23   04 6 00 00 40 07 00 64             MS2      loco 0x4007 (16391) speed 100
+ *   CF32 R 11 8 00 8A 03 F4 00 01 1A 68       L88      S88 device 138 contact 1012 (bus 1, module 1, input 12) occupied, previous state 67.60 s
  *
  * R : réponse (bit de réponse du protocole) ; sans R : demande ou commande.
+ * L'émetteur se déduit du hash, dès que l'appareil a répondu à un ping
+ * (la MS2 en envoie toutes les 12 s) ; « ? » avant.
  * Pilotez une loco depuis la MS2 pour lire son adresse actuelle (Loc-ID),
  * par exemple après que la MS2 lui a donné un nouveau SID MFX.
  *
@@ -55,6 +57,8 @@
  * bootloader, device description... Other commands stay raw.
  *
  * R: answer (response bit of the protocol); no R: request or command.
+ * The sender comes from the hash, once the device answered a ping (the
+ * MS2 sends one every 12 s); "?" before.
  * Drive a locomotive from the MS2 to read its current address (Loc-ID),
  * e.g. after the MS2 gave it a new MFX SID.
  *
@@ -83,6 +87,12 @@ constexpr bool CSV = false;
 // FR : true : réveille un Link S88 endormi, pour recevoir ses contacts.
 // EN : true: wakes up a sleeping Link S88, to receive its contacts.
 constexpr bool WAKE_L88 = true;
+// FR : false : masque les pings et leurs réponses (la MS2 en envoie toutes
+//      les 12 s, le réveil du L88 toutes les 10 s) ; ils servent quand même
+//      à nommer les émetteurs.
+// EN : false: hides the pings and their answers (every 12 s from the MS2,
+//      every 10 s from the L88 wake-up); still used to name the senders.
+constexpr bool SHOW_PINGS = true;
 
 #if defined(ARDUINO_ARCH_ESP32)
 // CAN pins of the ESP32 (TWAI controller).
@@ -516,8 +526,91 @@ void describe(const TrackMessage &m)
   }
 }
 
+// ============================================================================
+// FR : qui envoie ? Le hash de l'identifiant CAN désigne l'émetteur ; les
+//      réponses au ping (et au bootloader) donnent son type.
+// EN : who sends? The hash of the CAN identifier names the sender; the
+//      answers to the ping (and to the bootloader) give its type.
+// ============================================================================
+
+struct Sender
+{
+  uint16_t hash;
+  uint16_t type;
+};
+constexpr uint8_t MAX_SENDERS = 8;
+Sender senders[MAX_SENDERS];
+uint8_t senderCount = 0;
+
+void learnSender(const TrackMessage &m)
+{
+  if (!m.response || m.length != 8 ||
+      (m.command != Marklin::Cmd::Ping && m.command != Marklin::Cmd::Bootloader))
+    return;
+  const uint16_t type = word16(m, 6);
+  for (uint8_t i = 0; i < senderCount; i++)
+    if (senders[i].hash == m.hash)
+    {
+      senders[i].type = type;
+      return;
+    }
+  if (senderCount < MAX_SENDERS)
+    senders[senderCount++] = {m.hash, type};
+}
+
+// FR : nom court du type, sur 9 colonnes / EN : short name of the type, 9 columns
+const __FlashStringHelper *shortName(uint16_t type)
+{
+  switch (type)
+  {
+  case Marklin::Device::TrackFormatProcessor:
+    return F("booster  ");
+  case Marklin::Device::Gleisbox:
+  case Marklin::Device::GleisboxNew:
+    return F("Gleisbox ");
+  case Marklin::Device::Connect6021:
+    return F("6021     ");
+  case Marklin::Device::LinkS88:
+    return F("L88      ");
+  case Marklin::Device::CS2Master:
+    return F("CS2/CS3  ");
+  case Marklin::Device::Railuino:
+    return F("Railuino ");
+  default:
+    if (type == Marklin::Device::MS2 || (type >= 0x0031 && type <= 0x003F))
+      return F("MS2      ");
+    return F("?        ");
+  }
+}
+
+// FR : émetteur de la trame, s'il a déjà répondu à un ping ; sinon « ? ».
+//      Les paquets d'une description portent un numéro (0x0301...) à la
+//      place du hash : « ... ».
+// EN : sender of the frame, if it already answered a ping; else "?". The
+//      packets of a description carry a number (0x0301...) instead of the
+//      hash: "...".
+void printSender(const TrackMessage &m)
+{
+  if (m.command == Marklin::Cmd::StatusData && m.response && m.length == 8 && m.hash >= 0x0301 &&
+      m.hash < 0x0340)
+  {
+    Serial.print(F("...      "));
+    return;
+  }
+  for (uint8_t i = 0; i < senderCount; i++)
+    if (senders[i].hash == m.hash)
+    {
+      Serial.print(shortName(senders[i].type));
+      return;
+    }
+  Serial.print(F("?        "));
+}
+
 void onCanMessage(const TrackMessage &m, void *)
 {
+  learnSender(m);
+  if (!SHOW_PINGS && m.command == Marklin::Cmd::Ping)
+    return;
   if (CSV)
   {
     if (m.command == Marklin::Cmd::S88Event && m.length == 8)
@@ -537,6 +630,7 @@ void onCanMessage(const TrackMessage &m, void *)
   for (uint8_t i = m.length; i < 8; i++)
     Serial.print(F("   "));
   Serial.print(F("   "));
+  printSender(m);
   describe(m);
   Serial.println();
 }

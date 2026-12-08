@@ -24,8 +24,8 @@ This one: UID 0x52DF 8F98  hash 0xBB5C  (Railuino)
 * **FR :** Sniffer du bus CAN Märklin : écoute sans rien envoyer et affiche chaque trame des autres appareils (CS2/CS3, MS2, Gleisbox, Link S88…), brute puis traduite : commandes système (stop, go, halt, surcharge, réglages d'un appareil, identifiant…), locos (adresse, vitesse, sens, fonction), lecture et écriture de CV, accessoires, événements S88 (appareil, contact avec bus / module / entrée, durée de l'état précédent), interrogation S88, ping (version et type d'appareil), bootloader, descriptions d'appareil (0x1D). Pilotez une loco depuis la MS2 pour lire son adresse actuelle (Loc-ID). Avec `CSV = true`, seulement les événements S88, une ligne chacun, pour un programme sur le PC : `S88;<appareil>;<contact>;<état>` (remplace `05.S88/S88_sniffer`). Seul sur le bus, il n'entend rien. Un Link S88 dort sans CS2/CS3 (la MS2 ne réveille que la Gleisbox) : avec `WAKE_L88 = true` (par défaut), Monitor le réveille, seules trames qu'il envoie, pour que le L88 envoie ses contacts ; `WAKE_L88 = false` : Monitor n'envoie rien.
 
 ```
-8B23   04 6 00 00 40 07 00 64             loco 0x4007 (16391) speed 100
-CF32 R 11 8 00 8A 03 F4 00 01 1A 68       S88 device 138 contact 1012 (bus 1, module 1, input 12) occupied, previous state 67.60 s
+8B23   04 6 00 00 40 07 00 64             MS2      loco 0x4007 (16391) speed 100
+CF32 R 11 8 00 8A 03 F4 00 01 1A 68       L88      S88 device 138 contact 1012 (bus 1, module 1, input 12) occupied, previous state 67.60 s
 ```
 
 ### `TestAddressLoco`
