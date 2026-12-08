@@ -65,6 +65,27 @@
 
 // Requests waiting for their answer (TrackController::request() and the
 // requestXxx() functions): about 30 bytes each.
+/**
+ * Software buffers of the MCP2515 driver (ACAN2515), in frames of 16 bytes,
+ * taken from the heap at begin(). ACAN2515 gives 32 + 16 by default
+ * (768 bytes): too much on a Uno (2 KB of RAM), where the heap and the stack
+ * share what the globals leave. 16 + 8 (384 bytes) on AVR.
+ */
+#ifndef RAILUINO_MCP2515_RX_BUFFER
+#if defined(ARDUINO_ARCH_AVR)
+#define RAILUINO_MCP2515_RX_BUFFER 16
+#else
+#define RAILUINO_MCP2515_RX_BUFFER 32
+#endif
+#endif
+#ifndef RAILUINO_MCP2515_TX_BUFFER
+#if defined(ARDUINO_ARCH_AVR)
+#define RAILUINO_MCP2515_TX_BUFFER 8
+#else
+#define RAILUINO_MCP2515_TX_BUFFER 16
+#endif
+#endif
+
 #ifndef RAILUINO_MAX_REQUESTS
 #if defined(ARDUINO_ARCH_AVR)
 #define RAILUINO_MAX_REQUESTS 4

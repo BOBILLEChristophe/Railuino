@@ -39,6 +39,8 @@ bool Mcp2515Driver::begin(Print *log)
   sInstance = this;
   SPI.begin();
   ACAN2515Settings settings(mQuartz, RAILUINO_CAN_BIT_RATE);
+  settings.mReceiveBufferSize = RAILUINO_MCP2515_RX_BUFFER;
+  settings.mTransmitBuffer0Size = RAILUINO_MCP2515_TX_BUFFER;
   const uint16_t errorCode = mCan.begin(settings, isr);
 
   if (errorCode != 0)

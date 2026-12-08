@@ -92,7 +92,11 @@ constexpr bool WAKE_L88 = true;
 constexpr uint32_t WAKE_WAIT_MS = 10000;
 // FR : nombre maximal d'appareils retenus par inventaire.
 // EN : most devices kept per inventory.
+#if defined(ARDUINO_ARCH_AVR)
+constexpr uint8_t MAX_DEVICES = 8; // FR : RAM du Uno / EN : RAM of the Uno
+#else
 constexpr uint8_t MAX_DEVICES = 24;
+#endif
 
 #if defined(ARDUINO_ARCH_AVR)
 TrackController ctrl(can, 0, false);

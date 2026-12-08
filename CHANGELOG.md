@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Changed
+- MCP2515 driver: software buffers of ACAN2515 set by `RAILUINO_MCP2515_RX_BUFFER` / `RAILUINO_MCP2515_TX_BUFFER` (16 + 8 frames on AVR, 32 + 16 elsewhere, as before). With the 768 bytes of the ACAN2515 defaults, taken from the heap at `begin()`, a Uno froze in `ctrl.begin()` once the globals used about 1.4 KB (BusDevices with `LinkS88`).
+- `BusDevices`: 8 devices at most on AVR (24 elsewhere).
 - Example `06.Tools/BusDevices`: with `WAKE_L88 = true` (default) it first finds and wakes up a Link S88 asleep in its bootloader (`LinkS88` class, up to `WAKE_WAIT_MS` = 10 s), so that the L88 answers the ping and is listed. The frames now go through `ctrl.poll()` and `onMessage()`.
 
 ## 0.18.0 — 2026-12-07
