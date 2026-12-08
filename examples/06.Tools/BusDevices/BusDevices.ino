@@ -35,9 +35,12 @@
  * Commandes du moniteur série (115200 bauds) :
  *   p : nouvel inventaire        (aussi toutes les SCAN_EVERY_MS si > 0)
  *
- * Un appareil qui ne répond pas au ping (ancien décodeur, appareil
- * endormi dans son bootloader comme un Link S88 tout juste allumé)
- * n'apparaît pas : relancez avec « p » quelques secondes plus tard.
+ * Un Link S88 (L88) sans Central Station reste endormi dans son
+ * bootloader et ne répond pas au ping. Avec WAKE_L88 = true (par défaut),
+ * l'exemple le cherche et le réveille d'abord (classe LinkS88), puis fait
+ * l'inventaire : comptez une dizaine de secondes après sa mise sous
+ * tension. Un autre appareil qui ne répond pas au ping (ancien décodeur)
+ * n'apparaît pas.
  *
  * EN — Inventory of the devices on the Märklin CAN bus
  *
@@ -50,9 +53,11 @@
  * Serial monitor commands (115200 baud):
  *   p : new inventory            (also every SCAN_EVERY_MS if > 0)
  *
- * A device that does not answer the ping (old decoder, device asleep in
- * its bootloader such as a Link S88 just switched on) is not listed: try
- * "p" again a few seconds later.
+ * A Link S88 (L88) without a Central Station stays asleep in its
+ * bootloader and does not answer the ping. With WAKE_L88 = true (default),
+ * the example first finds and wakes it up (LinkS88 class), then makes the
+ * inventory: count about ten seconds after it is switched on. Another
+ * device that does not answer the ping (old decoder) is not listed.
  */
 
 #if defined(ARDUINO_ARCH_AVR)
@@ -81,6 +86,10 @@ constexpr uint32_t PING_WAIT_MS = 1000;
 // FR : nouvel inventaire automatique toutes les ... ms (0 : seulement avec « p »).
 // EN : new inventory every ... ms (0: only with "p").
 constexpr uint32_t SCAN_EVERY_MS = 0;
+// FR : true : réveille d'abord un Link S88 endormi (attente WAKE_WAIT_MS au plus).
+// EN : true: first wakes up a sleeping Link S88 (waits WAKE_WAIT_MS at most).
+constexpr bool WAKE_L88 = true;
+constexpr uint32_t WAKE_WAIT_MS = 10000;
 // FR : nombre maximal d'appareils retenus par inventaire.
 // EN : most devices kept per inventory.
 constexpr uint8_t MAX_DEVICES = 24;
@@ -90,6 +99,10 @@ TrackController ctrl(can, 0, false);
 #else
 TrackController ctrl(0, false);
 #endif
+
+// FR : réveille le Link S88 (réponse au bootloader, puis identifiant).
+// EN : wakes up the Link S88 (bootloader answer, then identifier).
+LinkS88 l88(ctrl);
 
 struct BusDevice
 {
@@ -147,8 +160,14 @@ void printHex(uint32_t value, uint8_t digits)
     Serial.print((value >> shift) & 0x0F, HEX);
 }
 
-void remember(const TrackMessage &m)
+bool scanning = false;
+
+// FR : appelée par ctrl.poll() pour chaque trame reçue.
+// EN : called by ctrl.poll() for every frame received.
+void remember(const TrackMessage &m, void *)
 {
+  if (!scanning)
+    return;
   // FR : réponse au ping : 8 octets, bit de réponse.
   // EN : ping answer: 8 bytes, response bit.
   if (m.command != Marklin::Cmd::Ping || !m.response || m.length < 8)
@@ -182,18 +201,18 @@ void scan()
     return;
   }
 
-  // FR : toutes les trames reçues pendant PING_WAIT_MS ; seules les
-  //      réponses au ping sont retenues.
-  // EN : every frame received for PING_WAIT_MS; only the ping answers
-  //      are kept.
+  // FR : toutes les trames reçues pendant PING_WAIT_MS passent par
+  //      remember() ; seules les réponses au ping sont retenues.
+  // EN : every frame received for PING_WAIT_MS goes through remember();
+  //      only the ping answers are kept.
+  scanning = true;
   const uint32_t start = millis();
-  TrackMessage m;
   while (millis() - start < PING_WAIT_MS)
   {
-    while (ctrl.receiveMessage(m))
-      remember(m);
+    ctrl.poll();
     yield();
   }
+  scanning = false;
 
   Serial.print(deviceCount);
   Serial.println(F(" device(s) on the bus, besides this one:"));
@@ -243,6 +262,29 @@ void setup()
     while (true)
       delay(1000);
   }
+  ctrl.onMessage(remember);
+
+  if (WAKE_L88)
+  {
+    // FR : cherche un Link S88 et le réveille s'il dort.
+    // EN : looks for a Link S88 and wakes it up if it sleeps.
+    l88.begin();
+    Serial.print(F("Looking for a Link S88"));
+    const uint32_t start = millis();
+    while (!l88.present() && millis() - start < WAKE_WAIT_MS)
+    {
+      ctrl.poll();
+      static uint32_t dot = 0;
+      if (millis() - dot >= 1000)
+      {
+        dot = millis();
+        Serial.print('.');
+      }
+      yield();
+    }
+    Serial.println(l88.present() ? F(" awake") : F(" none"));
+  }
+
   scan();
   Serial.println(F("Type p for a new inventory."));
 }

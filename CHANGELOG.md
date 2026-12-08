@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Example `06.Tools/BusDevices`: with `WAKE_L88 = true` (default) it first finds and wakes up a Link S88 asleep in its bootloader (`LinkS88` class, up to `WAKE_WAIT_MS` = 10 s), so that the L88 answers the ping and is listed. The frames now go through `ctrl.poll()` and `onMessage()`.
+
 ## 0.18.0 — 2026-12-07
 
 ### Added

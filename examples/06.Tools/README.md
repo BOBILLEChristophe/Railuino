@@ -16,6 +16,8 @@ Programmes pour exploiter et contrôler un réseau : ce qui est sur le bus, comm
   UID 0x4743 3A6D  hash 0x4711  version 1.47  type 0x0011  Gleisbox (60113 / 60116, recent firmware)
 This one: UID 0x52DF 8F98  hash 0xBB5C  (Railuino)
 ```
+* **EN:** A Link S88 without a Central Station sleeps in its bootloader and does not answer the ping: with `WAKE_L88 = true` (default), the example first wakes it up (`LinkS88` class, up to 10 s), then makes the inventory.
+* **FR :** Un Link S88 sans Central Station dort dans son bootloader et ne répond pas au ping : avec `WAKE_L88 = true` (par défaut), l'exemple le réveille d'abord (classe `LinkS88`, 10 s au plus), puis fait l'inventaire.
 
 ### `Monitor`
 * **EN:** Sniffer of the Märklin CAN bus: listens without sending anything and prints every frame of the other devices (CS2/CS3, MS2, Gleisbox, Link S88…), raw then translated: system commands (stop, go, halt, overload, settings of a device, identifier…), locomotives (address, speed, direction, function), CV read and write, accessories, S88 events (device, contact with bus / module / input, duration of the former state), S88 polling, ping (version and device type), bootloader, device descriptions (0x1D). Drive a locomotive from the MS2 to read its current address (Loc-ID). With `CSV = true`, only the S88 events, one line each, for a program on the PC: `S88;<device>;<contact>;<state>` (replaces `05.S88/S88_sniffer`). Alone on the bus it hears nothing: a Link S88 alone waits for a master.
