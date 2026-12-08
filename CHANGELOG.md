@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.18.1 — 2026-12-08
 
 ### Changed
 - MCP2515 driver: software buffers of ACAN2515 set by `RAILUINO_MCP2515_RX_BUFFER` / `RAILUINO_MCP2515_TX_BUFFER` (16 + 8 frames on AVR, 32 + 16 elsewhere, as before). With the 768 bytes of the ACAN2515 defaults, taken from the heap at `begin()`, a Uno froze in `ctrl.begin()` once the globals used about 1.4 KB (BusDevices with `LinkS88`).
