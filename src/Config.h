@@ -31,8 +31,8 @@
  */
 #define RAILUINO_VERSION_MAJOR 0
 #define RAILUINO_VERSION_MINOR 18
-#define RAILUINO_VERSION_PATCH 0
-#define RAILUINO_VERSION_STRING "0.18.0"
+#define RAILUINO_VERSION_PATCH 1
+#define RAILUINO_VERSION_STRING "0.18.1"
 
 /**
  * Historical numeric version, kept for the sketches that compare it.
