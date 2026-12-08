@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Example `06.Tools/Monitor`: `WAKE_L88 = true` (default) wakes up a Link S88 asleep in its bootloader (`LinkS88` class), so that it sends its contacts with only an MS2 on the bus (the MS2 wakes up the Gleisbox, not the L88); its only frames on the bus. Answers to the bootloader query printed with version and device type; 0x11 named "leave the bootloader".
+
 ## 0.18.1 — 2026-12-08
 
 ### Changed
