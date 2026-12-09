@@ -19,3 +19,11 @@ Décodeurs d'accessoires sur le bus CAN Märklin : ils reçoivent la commande d'
 |---|---|---|---|---|---|---|
 | Dévié / round (0), Nano | D3 | D5 | D7 | A0 | A2 | A4 |
 | Droit / straight (1), Nano | D4 | D6 | D8 | A1 | A3 | A5 |
+
+### `CanServos`
+* **EN:** CAN node with 12 servo turnouts, for an Arduino Nano with a Niren MCP2515 module (8 MHz quartz); also Uno, Mega (Servo library) and ESP32 (LEDC). Same two modes as `CanTurnouts` (node mode: Node ID = `NODE_ID`, Address 1 to 12; standard mode: Node ID 0, MM or DCC addresses). Position 0 → `PULSE_ROUND`, 1 → `PULSE_STRAIGHT` (µs, per servo); slow movement (`MOVE_MS`), signal off `RELEASE_AFTER_MS` after arrival (no buzzing), optional one servo at a time (`ONE_AT_A_TIME`), last positions kept in EEPROM (no jerk at start-up). Nano: servos on D3–D9 and A0–A4, separate 5 V supply, common ground. Serial Monitor at `115200` baud: `31` = turnout 3 straight, `120` = turnout 12 round.
+* **FR :** Nœud CAN de 12 aiguillages à servomoteurs, pour un Arduino Nano avec un module MCP2515 Niren (quartz 8 MHz) ; aussi Uno, Mega (bibliothèque Servo) et ESP32 (LEDC). Mêmes deux modes que `CanTurnouts` (mode nœud : Node ID = `NODE_ID`, Address 1 à 12 ; mode standard : Node ID 0, adresses MM ou DCC). Position 0 → `PULSE_ROUND`, 1 → `PULSE_STRAIGHT` (µs, par servo) ; mouvement lent (`MOVE_MS`), signal coupé `RELEASE_AFTER_MS` après l'arrivée (plus de bourdonnement), un seul servo à la fois en option (`ONE_AT_A_TIME`), dernières positions gardées en EEPROM (pas d'à-coup au démarrage). Nano : servos sur D3–D9 et A0–A4, alimentation 5 V séparée, masse commune. Moniteur série à `115200` bauds : `31` = aiguillage 3 droit, `120` = aiguillage 12 dévié.
+
+| Aiguillage / turnout | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Servo, Nano | D3 | D4 | D5 | D6 | D7 | D8 | D9 | A0 | A1 | A2 | A3 | A4 |

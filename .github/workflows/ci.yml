@@ -80,6 +80,7 @@ jobs:
           libraries: |
             - source-path: ./
             - name: ACAN2515
+            - name: Servo
           sketch-paths: |
             - examples/01.Controller/Power
             - examples/01.Controller/Speed
@@ -99,3 +100,4 @@ jobs:
             - examples/06.Tools/Monitor
             - examples/06.Tools/TestAddressLoco
             - examples/07.Accessories/CanTurnouts
+            - examples/07.Accessories/CanServos
