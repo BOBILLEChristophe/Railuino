@@ -201,6 +201,18 @@ const __FlashStringHelper *typeName(uint16_t type)
     return F("Central Station 2/3 (master)");
   case Marklin::Device::Railuino:
     return F("Railuino");
+  case Marklin::Device::RailuinoTurnouts:
+    return F("Railuino, solenoid turnouts node (CanTurnouts)");
+  case Marklin::Device::RailuinoServos:
+    return F("Railuino, servo turnouts node (CanServos)");
+  case Marklin::Device::RocrailGC2a:
+    return F("Rocrail CAN-GC2a");
+  case Marklin::Device::RocrailPi01:
+    return F("Rocrail Pi01CAN");
+  case Marklin::Device::RocrailWio:
+    return F("Rocrail WIO");
+  case Marklin::Device::Rocrail:
+    return F("Rocrail node");
   default:
     if (type >= 0x0031 && type <= 0x003F)
       return F("Mobile Station 2");
@@ -576,6 +588,18 @@ const __FlashStringHelper *shortName(uint16_t type)
     return F("CS2/CS3  ");
   case Marklin::Device::Railuino:
     return F("Railuino ");
+  case Marklin::Device::RailuinoTurnouts:
+    return F("RL coils ");
+  case Marklin::Device::RailuinoServos:
+    return F("RL servos");
+  case Marklin::Device::RocrailGC2a:
+    return F("GC2a     ");
+  case Marklin::Device::RocrailPi01:
+    return F("Pi01CAN  ");
+  case Marklin::Device::RocrailWio:
+    return F("WIO      ");
+  case Marklin::Device::Rocrail:
+    return F("Rocrail  ");
   default:
     if (type == Marklin::Device::MS2 || (type >= 0x0031 && type <= 0x003F))
       return F("MS2      ");

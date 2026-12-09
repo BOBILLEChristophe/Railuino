@@ -373,6 +373,9 @@ void setup()
   }
 
   ctrl.onMessage(onCanMessage);
+  // FR : type annoncé en réponse au ping : Monitor et BusDevices nomment ce nœud.
+  // EN : type sent in answer to the ping: Monitor and BusDevices name this node.
+  ctrl.setDeviceType(Marklin::Device::RailuinoServos);
 #if defined(ARDUINO_ARCH_ESP32)
   const bool ok = ctrl.begin(CAN_RX, CAN_TX);
 #else
@@ -380,6 +383,14 @@ void setup()
 #endif
   if (!ok)
     Serial.println(F("Bus CAN non demarre : cablage, quartz ? / CAN bus not started: wiring, quartz?"));
+  // FR : UID de la carte sur le bus (à noter sur la carte) et Node ID Rocrail
+  // EN : UID of the board on the bus (write it on the board) and Rocrail Node ID
+  Serial.print(F("UID 0x"));
+  Serial.print(ctrl.getUid(), HEX);
+  Serial.print(F(", hash 0x"));
+  Serial.print(ctrl.getHash(), HEX);
+  Serial.print(F(", Node ID "));
+  Serial.println(NODE_ID);
 
   Serial.print(F("CanServos : "));
   Serial.print(TURNOUTS);

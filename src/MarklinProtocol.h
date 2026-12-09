@@ -144,6 +144,17 @@ namespace Marklin
     /// types (0x0000, 0x0010, 0x0020, 0x0030, 0xFFE0, 0xFFFF).
     /// TrackController::setDeviceType() changes it.
     constexpr uint16_t Railuino = 0x5200;
+    /// Railuino nodes, by role (0x52xx, not Märklin values either):
+    /// accessory node with solenoid turnouts (example CanTurnouts)...
+    constexpr uint16_t RailuinoTurnouts = 0x5210;
+    /// ...and with servo turnouts (example CanServos).
+    constexpr uint16_t RailuinoServos = 0x5211;
+    /// Rocrail CAN nodes (values from the Rocrail sources, given by its
+    /// author): CAN-GC2a (16 I/O, Arduino), Pi01CAN, WIO, other Rocrail.
+    constexpr uint16_t RocrailGC2a = 0x460C;
+    constexpr uint16_t RocrailPi01 = 0x4681;
+    constexpr uint16_t RocrailWio = 0x46FE;
+    constexpr uint16_t Rocrail = 0x46FF;
   }
 
   /**
