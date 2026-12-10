@@ -43,6 +43,13 @@ uint8_t Cs2Gateway::clients()
   return n;
 }
 
+IPAddress Cs2Gateway::clientAddress(uint8_t index)
+{
+  if (index >= MAX_CLIENTS || !mClients[index].connected())
+    return IPAddress();
+  return mClients[index].remoteIP();
+}
+
 void Cs2Gateway::sendToNetwork(const uint8_t packet[PACKET], int8_t exceptClient)
 {
   for (uint8_t i = 0; i < MAX_CLIENTS; i++)
@@ -138,6 +145,8 @@ void Cs2Gateway::service()
         continue;   // parsePacket() forgets it)
       }
       mUdp.read(packet, PACKET);
+      mUdpPeer = mUdp.remoteIP();
+      mUdpLastMs = millis();
       fromNetwork(packet, PACKET, -2);
     }
   }
@@ -145,7 +154,7 @@ void Cs2Gateway::service()
 
 void Cs2Gateway::printStatus(Print &out)
 {
-  out.print(F("CS2 gateway "));
+  out.print(F("TCP-CAN gateway "));
   out.print(WiFi.getMode() == WIFI_AP ? WiFi.softAPIP() : WiFi.localIP());
   out.print(F(", TCP "));
   out.print(PORT_RECEIVE);
@@ -160,6 +169,16 @@ void Cs2Gateway::printStatus(Print &out)
     out.print(mUdpTarget);
     out.print(':');
     out.print(PORT_SEND);
+    if (!isSet(mUdpPeer))
+      out.print(F(" (nothing received)"));
+    else
+    {
+      out.print(F(" (last from "));
+      out.print(mUdpPeer);
+      out.print(' ');
+      out.print((millis() - mUdpLastMs) / 1000);
+      out.print(F(" s ago)"));
+    }
   }
   out.print(F(", bus->network "));
   out.print(mToNetwork);

@@ -20,7 +20,7 @@
  * Décodeur d'accessoires sur le bus CAN Märklin, prévu pour un Arduino Nano
  * avec un module MCP2515 (Niren : MCP2515 + TJA1050, quartz 8 MHz). Il
  * reçoit la commande d'accessoire 0x0B de Rocrail (par une CS2/CS3 ou par
- * l'exemple Cs2Gateway), d'une MS2 ou d'une CS2/CS3, et alimente la bobine
+ * l'exemple TCP-CAN_Gateway), d'une MS2 ou d'une CS2/CS3, et alimente la bobine
  * demandée. Deux modes, au choix dans Rocrail pour chaque aiguillage :
  *
  *   Mode nœud (Rocrail 26.12.9, révision 7629, et plus) : Node ID = NODE_ID,
@@ -53,7 +53,7 @@
  *
  * Accessory decoder on the Märklin CAN bus, for an Arduino Nano with an
  * MCP2515 module (Niren: MCP2515 + TJA1050, 8 MHz quartz). Receives the
- * accessory command 0x0B from Rocrail (through a CS2/CS3 or the Cs2Gateway
+ * accessory command 0x0B from Rocrail (through a CS2/CS3 or the TCP-CAN_Gateway
  * example), an MS2 or a CS2/CS3, and powers the requested coil.
  *   Node mode (Rocrail 26.12.9, revision 7629, and later): Node ID =
  *   NODE_ID, Address 1 to 6; Loc-ID 0x1C00 + Node ID, position in D4,

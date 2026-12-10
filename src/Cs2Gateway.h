@@ -79,6 +79,27 @@ public:
   /** TCP clients connected now. */
   uint8_t clients();
 
+  /** Address of TCP client index (0 to MAX_CLIENTS - 1), 0.0.0.0 if none. */
+  IPAddress clientAddress(uint8_t index);
+
+  /**
+   * UDP has no connection: the gateway remembers who sent the last packet.
+   * udpPeer(): its address (0.0.0.0 before the first packet); udpActive():
+   * true if a packet came less than timeoutMs ago.
+   */
+  IPAddress udpPeer() const { return mUdpPeer; }
+  bool udpActive(uint32_t timeoutMs = 120000UL) const
+  {
+    return isSet(mUdpPeer) && millis() - mUdpLastMs < timeoutMs;
+  }
+
+  /** True if the address is not 0.0.0.0 (works with the cores 2 and 3). */
+  static bool isSet(const IPAddress &a) { return (a[0] | a[1] | a[2] | a[3]) != 0; }
+  static bool same(const IPAddress &a, const IPAddress &b)
+  {
+    return a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3];
+  }
+
   /** Counters: frames bus -> network, network -> bus, packets dropped. */
   uint32_t framesToNetwork() const { return mToNetwork; }
   uint32_t framesToBus() const { return mToBus; }
@@ -104,6 +125,8 @@ private:
   bool mUdpOn = false;
   bool mUdpTargetSet = false;
   IPAddress mUdpTarget;
+  IPAddress mUdpPeer;
+  uint32_t mUdpLastMs = 0;
   uint32_t mToNetwork = 0;
   uint32_t mToBus = 0;
   uint32_t mDropped = 0;

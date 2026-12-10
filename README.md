@@ -203,7 +203,7 @@ Dans `examples/06.Tools`, les outils d'exploitation et de diagnostic du bus, pou
 | Monitor | Sniffer : affiche et traduit les trames du bus (système, locos, CV, accessoires, événements S88, ping, descriptions…) ; option CSV pour les événements S88 |
 | TestAddressLoco | Cherche les adresses MFX occupées : allume les fonctions de chaque adresse, l'une après l'autre |
 | CanSelfTest | ESP32 : diagnostic du bus CAN sans multimètre (broche RX, auto-test du transceiver, acquittement par un autre appareil) |
-| Cs2Gateway | ESP32 : passerelle CAN ↔ Ethernet d'une CS2 (TCP 15731, UDP 15731/15730) ; Rocrail, iTrain, JMRI pilotent la Gleisbox et le bus par WiFi |
+| TCP-CAN_Gateway (anciennement Cs2Gateway) | ESP32 : passerelle CAN ↔ Ethernet d'une CS2 (TCP 15731, UDP 15731/15730) ; Rocrail, iTrain, JMRI pilotent la Gleisbox et le bus par WiFi |
  Détails dans [examples/06.Tools/README.md](examples/06.Tools/README.md).
 
 Dans `examples/05.S88` : `L88-Monitor` (trouve, règle et lit un Link S88, réglages par le moniteur série), `L88-WiFiConfig` (ESP32 : réglages du L88 dans le navigateur, sans Internet), `L88-Stop` (arrête une loco sur un contact du L88), `S88-Local-Monitor` et `S88-to-CAN-Bridge` (modules S88 câblés directement). Détails dans [examples/05.S88/README.md](examples/05.S88/README.md).
