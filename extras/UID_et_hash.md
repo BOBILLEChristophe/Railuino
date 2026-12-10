@@ -111,6 +111,16 @@ C'est ce qui permet à deux Railuino sur le même bus de voir le hash l'un de l'
 
 Märklin n'a défini que quelques types d'appareils : `0x0000` (processeur de format de voie, booster), `0x0010` (Gleisbox), `0x0020` (Connect 6021), `0x0030` (MS2), `0xFFE0` (appareils sans fil), `0xFFFF` (CS2 maître). Le Link S88 répond `0x0040`. La valeur `0x5200` n'est pas une valeur Märklin. Elle peut être changée avec `setDeviceType()`, et la réponse au ping peut être coupée avec `setAnswerPing(false)`.
 
+Les nœuds Railuino annoncent leur rôle, pour que Monitor et BusDevices les distinguent :
+
+| Type | Constante | Appareil |
+|---|---|---|
+| `0x5200` | `Marklin::Device::Railuino` | Railuino (par défaut : centrale, outil...) |
+| `0x5210` | `Marklin::Device::RailuinoTurnouts` | nœud d'aiguillages à bobines (exemple CanTurnouts) |
+| `0x5211` | `Marklin::Device::RailuinoServos` | nœud d'aiguillages à servos (exemple CanServos) |
+
+Monitor et BusDevices reconnaissent aussi les nœuds CAN de Rocrail, d'après les valeurs des sources de Rocrail communiquées par son auteur : `0x460C` (CAN-GC2a), `0x4681` (Pi01CAN), `0x46FE` (WIO), `0x46FF` (autre nœud Rocrail).
+
 ## Utilisation
 
 **Dans la plupart des cas, il n'y a rien à faire** : il suffit de ne pas donner de hash au constructeur, ou de donner `0`, comme dans les exemples.
