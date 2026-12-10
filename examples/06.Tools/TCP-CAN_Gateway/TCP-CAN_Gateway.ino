@@ -15,7 +15,8 @@
  */
 
 /*
- * FR — Passerelle CS2 : Rocrail, iTrain, JMRI... sur le bus CAN par WiFi
+ * FR — TCP-CAN Gateway : Rocrail, iTrain, JMRI... sur le bus CAN par WiFi
+ * (anciennement Cs2Gateway ; la classe de la bibliothèque garde ce nom)
  *
  * L'ESP32 se comporte comme la passerelle CAN <-> Ethernet d'une Central
  * Station 2 (cs2CAN-Protokoll-2_0, § 1.2.7) : chaque trame CAN circule en
@@ -28,6 +29,9 @@
  *
  * Rocrail : centrale « MBUS », type TCP, adresse de l'ESP32 (affichée au
  * démarrage), port 15731. iTrain : « Märklin CS2/CS3 », même adresse.
+ * Rocrail en UDP : type UDP, Hostname = adresse de l'ESP32 (pas l'adresse
+ * de diffusion), port 15731, second champ 15730 (port d'écoute de Rocrail).
+ * Le pare-feu du PC doit laisser entrer l'UDP sur le port 15730.
  *
  * WiFi : copiez secrets.h.example en secrets.h et indiquez votre réseau.
  * Sans réseau au bout de 15 s, l'ESP32 ouvre son propre point d'accès
@@ -35,7 +39,8 @@
  *
  * Moniteur série (115200 bauds) : « g » affiche l'état de la passerelle.
  *
- * EN — CS2 gateway: Rocrail, iTrain, JMRI... on the CAN bus over WiFi
+ * EN — TCP-CAN Gateway: Rocrail, iTrain, JMRI... on the CAN bus over WiFi
+ * (formerly Cs2Gateway; the class of the library keeps that name)
  *
  * The ESP32 acts as the CAN <-> Ethernet gateway of a Central Station 2:
  * every CAN frame travels as a packet of 13 bytes (identifier, length,
@@ -46,6 +51,9 @@
  *
  * Rocrail: command station "MBUS", type TCP, address of the ESP32 (printed
  * at start-up), port 15731. iTrain: "Märklin CS2/CS3", same address.
+ * Rocrail over UDP: type UDP, Hostname = address of the ESP32 (not the
+ * broadcast address), port 15731, second field 15730 (Rocrail's listening
+ * port). The firewall of the PC must let UDP in on port 15730.
  *
  * WiFi: copy secrets.h.example to secrets.h. Without a network after 15 s,
  * the ESP32 opens its own access point "Railuino-CS2" (password
@@ -55,7 +63,7 @@
  */
 
 #ifndef ARDUINO_ARCH_ESP32
-#error "Cs2Gateway needs an ESP32 (WiFi) / Cs2Gateway nécessite un ESP32 (WiFi)"
+#error "TCP-CAN_Gateway needs an ESP32 (WiFi) / TCP-CAN_Gateway nécessite un ESP32 (WiFi)"
 #endif
 
 #include <WiFi.h>
@@ -86,7 +94,7 @@ void setup()
   Serial.begin(115200);
   while (!Serial)
     ;
-  Serial.println(F("Railuino - CS2 gateway"));
+  Serial.println(F("Railuino - TCP-CAN Gateway"));
 
   // FR : réseau de la maison, sinon point d'accès de l'ESP32.
   // EN : house network, else access point of the ESP32.
@@ -125,6 +133,34 @@ void loop()
   // FR : reçoit le bus, et le réseau (gateway.service()) : le plus souvent possible.
   // EN : receives the bus, and the network (gateway.service()): as often as possible.
   ctrl.poll();
+
+  // FR : programmes qui se connectent ou se déconnectent (TCP), et qui
+  //      envoient ou se taisent (UDP, qui n'a pas de connexion)
+  // EN : programs connecting or disconnecting (TCP), and sending or going
+  //      quiet (UDP, which has no connection)
+  static IPAddress tcp[Cs2Gateway::MAX_CLIENTS];
+  for (uint8_t i = 0; i < Cs2Gateway::MAX_CLIENTS; i++)
+  {
+    const IPAddress ip = gateway.clientAddress(i);
+    if (!Cs2Gateway::same(ip, tcp[i]))
+    {
+      Serial.print(F("TCP: "));
+      const bool up = Cs2Gateway::isSet(ip);
+      Serial.print(up ? ip : tcp[i]);
+      Serial.print(up ? F(" connected (") : F(" disconnected ("));
+      tcp[i] = ip;
+      Serial.print(gateway.clients());
+      Serial.println(F(" client(s))"));
+    }
+  }
+  static bool udp = false;
+  if (gateway.udpActive() != udp)
+  {
+    udp = !udp;
+    Serial.print(F("UDP: "));
+    Serial.print(gateway.udpPeer());
+    Serial.println(udp ? F(" sending") : F(" quiet for 2 min"));
+  }
 
   if (Serial.available() > 0 && Serial.read() == 'g')
     gateway.printStatus(Serial);

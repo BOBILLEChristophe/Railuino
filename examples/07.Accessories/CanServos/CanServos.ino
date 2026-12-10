@@ -20,7 +20,7 @@
  * Décodeur d'accessoires sur le bus CAN Märklin, prévu pour un Arduino Nano
  * avec un module MCP2515 (Niren : MCP2515 + TJA1050, quartz 8 MHz). Il
  * reçoit la commande d'accessoire 0x0B de Rocrail (par une CS2/CS3 ou par
- * l'exemple Cs2Gateway sur un ESP32), d'une MS2 ou d'une CS2/CS3, et
+ * l'exemple TCP-CAN_Gateway sur un ESP32), d'une MS2 ou d'une CS2/CS3, et
  * déplace lentement le servo de l'aiguillage. Deux modes, au choix dans
  * Rocrail pour chaque aiguillage :
  *

@@ -1,8 +1,8 @@
 # Accessories / Accessoires
 
-Accessory decoders on the Märklin CAN bus: they receive the accessory command (`0x0B`) from Rocrail (through a CS2/CS3 or the `Cs2Gateway` example), an MS2 or a CS2/CS3 directly from the bus. Compatible with **Arduino Nano / Uno / Mega** (MCP2515 module) and **ESP32** (built-in TWAI controller).
+Accessory decoders on the Märklin CAN bus: they receive the accessory command (`0x0B`) from Rocrail (through a CS2/CS3 or the `TCP-CAN_Gateway` example), an MS2 or a CS2/CS3 directly from the bus. Compatible with **Arduino Nano / Uno / Mega** (MCP2515 module) and **ESP32** (built-in TWAI controller).
 
-Décodeurs d'accessoires sur le bus CAN Märklin : ils reçoivent la commande d'accessoire (`0x0B`) de Rocrail (par une CS2/CS3 ou l'exemple `Cs2Gateway`), d'une MS2 ou d'une CS2/CS3 directement par le bus. Compatibles avec l'**Arduino Nano / Uno / Mega** (module MCP2515) et l'**ESP32** (contrôleur TWAI intégré).
+Décodeurs d'accessoires sur le bus CAN Märklin : ils reçoivent la commande d'accessoire (`0x0B`) de Rocrail (par une CS2/CS3 ou l'exemple `TCP-CAN_Gateway`), d'une MS2 ou d'une CS2/CS3 directement par le bus. Compatibles avec l'**Arduino Nano / Uno / Mega** (module MCP2515) et l'**ESP32** (contrôleur TWAI intégré).
 
 ---
 
