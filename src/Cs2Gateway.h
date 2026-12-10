@@ -81,6 +81,29 @@ public:
    */
   void setAnswerPingAsCs2(bool on) { mAnswerPingAsCs2 = on; }
 
+  /** Protocol of a loco of the list given to the programs. */
+  enum class LocoProtocol : uint8_t { Mfx, MM2, DCC };
+
+  /** One loco of the list (file lokomotive.cs2 of a CS2). */
+  struct Loco
+  {
+    const char *name;      ///< name shown by the program
+    uint16_t address;      ///< mfx: SID; MM2, DCC: address
+    LocoProtocol protocol; ///< Mfx, MM2 or DCC
+    uint32_t mfxUid;       ///< mfx: UID of the decoder, 0 otherwise
+  };
+
+  /**
+   * Loco list given to the programs as a CS2 does: on the request of the
+   * file "loks" (command 0x20), the gateway answers with the request
+   * (response bit), then the file lokomotive.cs2 in a config data stream
+   * (0x21), to the program that asked only. iTrain asks for it at start-up:
+   * an mfx loco of the list is driven by its Loc-ID 0x4000 + SID.
+   * The table must stay in memory (static or global). count 0 (default):
+   * no answer, the request goes to the bus.
+   */
+  void setLocoList(const Loco *locos, uint8_t count) { mLocos = locos; mLocoCount = count; }
+
   /** UDP destination (default: broadcast address of the network). */
   void setUdpTarget(IPAddress ip) { mUdpTarget = ip; mUdpTargetSet = true; }
 
@@ -113,6 +136,9 @@ public:
   uint32_t framesToBus() const { return mToBus; }
   uint32_t dropped() const { return mDropped; }
 
+  /** Number of loco lists ("loks") sent to the programs. */
+  uint16_t locoListsSent() const { return mLocoListsSent; }
+
   /** One line: address, clients, counters. */
   void printStatus(Print &out);
 
@@ -132,6 +158,9 @@ private:
   WiFiUDP mUdp;
   bool mUdpOn = false;
   bool mAnswerPingAsCs2 = true;
+  const Loco *mLocos = nullptr;
+  uint8_t mLocoCount = 0;
+  uint16_t mLocoListsSent = 0;
   bool mUdpTargetSet = false;
   IPAddress mUdpTarget;
   IPAddress mUdpPeer;
@@ -142,6 +171,8 @@ private:
 
   void sendToNetwork(const uint8_t packet[PACKET], int8_t exceptClient);
   void fromNetwork(const uint8_t *packet, size_t size, int8_t client);
+  void sendToClient(const uint8_t packet[PACKET], int8_t client);
+  void sendLocoList(const TrackMessage &request, int8_t client);
 };
 
 #endif // ARDUINO_ARCH_ESP32

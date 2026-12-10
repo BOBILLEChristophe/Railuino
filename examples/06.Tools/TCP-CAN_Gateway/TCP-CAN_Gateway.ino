@@ -32,6 +32,10 @@
  * adresse, port 15731 (tapez l'adresse : le bouton « Trouver » ne la trouve
  * pas). La passerelle répond aux pings comme l'interface d'une CS2 (type
  * 0xFFFF), sans quoi iTrain raccroche au bout d'une seconde.
+ * Liste des locos (LOCOS ci-dessous) : la passerelle la donne aux programmes
+ * qui demandent le fichier « loks » d'une CS2, comme iTrain au démarrage.
+ * Une loco mfx y est décrite par son SID (adresse donnée par la MS2) et son
+ * UID : le programme la pilote alors par le Loc-ID 0x4000 + SID.
  * Rocrail en UDP : type UDP, Hostname = adresse de l'ESP32 (pas l'adresse
  * de diffusion), port 15731, second champ 15730 (port d'écoute de Rocrail).
  * Le pare-feu du PC doit laisser entrer l'UDP sur le port 15730.
@@ -57,6 +61,10 @@
  * address, port 15731 (type the address: "Find" does not find it). The
  * gateway answers the pings as the GUI of a CS2 (type 0xFFFF), else iTrain
  * hangs up after one second.
+ * Loco list (LOCOS below): given to the programs that ask for the file
+ * "loks" of a CS2, as iTrain does at start-up. An mfx loco is described by
+ * its SID (address given by the MS2) and its UID: the program then drives it
+ * with the Loc-ID 0x4000 + SID.
  * Rocrail over UDP: type UDP, Hostname = address of the ESP32 (not the
  * broadcast address), port 15731, second field 15730 (Rocrail's listening
  * port). The firewall of the PC must let UDP in on port 15730.
@@ -91,6 +99,21 @@ constexpr uint8_t CAN_TX = 23;
 // EN : true: UDP gateway too (original CS2); false: TCP only.
 constexpr bool UDP = true;
 constexpr uint32_t WIFI_WAIT_MS = 15000;
+
+// FR : locos données aux programmes (fichier « loks »). mfx : SID et UID du
+//      décodeur (le SID se lit sur le bus : la MS2 pilote la loco par le
+//      Loc-ID 0x4000 + SID ; ex. 0x7C05 -> SID 0x3C05). MM2, DCC : adresse.
+//      Tableau vide : la demande va au bus, sans réponse de la passerelle.
+// EN : locos given to the programs (file "loks"). mfx: SID and UID of the
+//      decoder (the SID can be read on the bus: the MS2 drives the loco with
+//      the Loc-ID 0x4000 + SID; e.g. 0x7C05 -> SID 0x3C05). MM2, DCC: address.
+//      Empty table: the request goes to the bus, no answer from the gateway.
+const Cs2Gateway::Loco LOCOS[] = {
+  // name         address  protocol                            mfx UID
+  {"241 A 004",   0x3C05,  Cs2Gateway::LocoProtocol::Mfx,      0x73E92A0F},
+  // {"BR 89",    3,       Cs2Gateway::LocoProtocol::MM2,      0},
+  // {"V 100",    1234,    Cs2Gateway::LocoProtocol::DCC,      0},
+};
 
 TrackController ctrl(0, false);
 Cs2Gateway gateway(ctrl);
@@ -129,6 +152,7 @@ void setup()
   }
 
   gateway.begin(UDP);
+  gateway.setLocoList(LOCOS, sizeof(LOCOS) / sizeof(LOCOS[0]));
   ctrl.addListener(&gateway); // FR : chaque trame du bus va au réseau / EN : every bus frame goes to the network
   gateway.printStatus(Serial);
   Serial.println(F("Rocrail: MBUS, type TCP, this address, port 15731."));
@@ -166,6 +190,16 @@ void loop()
     Serial.print(F("UDP: "));
     Serial.print(gateway.udpPeer());
     Serial.println(udp ? F(" sending") : F(" quiet for 2 min"));
+  }
+
+  // FR : liste des locos envoyée à un programme / EN : loco list sent to a program
+  static uint16_t lists = 0;
+  if (gateway.locoListsSent() != lists)
+  {
+    lists = gateway.locoListsSent();
+    Serial.print(F("Loco list (loks) sent: "));
+    Serial.print(sizeof(LOCOS) / sizeof(LOCOS[0]));
+    Serial.println(F(" loco(s)"));
   }
 
   if (Serial.available() > 0 && Serial.read() == 'g')

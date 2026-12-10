@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- `Cs2Gateway::setLocoList()`: the gateway answers the request of the file "loks" (command 0x20) as a CS2, with the file lokomotive.cs2 in a config data stream (0x21, zlib with stored blocks, CRC-CCITT), to the program that asked only. iTrain asks for it at start-up; without it, iTrain sends the address of an mfx loco as its Loc-ID (0x0005 instead of 0x4000 + SID). Locos mfx (SID, UID), MM2 and DCC. The example `TCP-CAN_Gateway` has a table `LOCOS`. Not tested with iTrain yet.
+
 ### Changed
 - `Cs2Gateway` answers the pings of the programs as the GUI of a CS2 (UID 0, type 0xFFFF, `setAnswerPingAsCs2()`, on by default): iTrain ("Märklin Central Station 2/3") hung up one second after connecting without that answer; with it, it starts (GO, accessories, locos). Tested with iTrain on a sniffer.
 - Example `06.Tools/Cs2Gateway` renamed `06.Tools/TCP-CAN_Gateway` (the class `Cs2Gateway` keeps its name). It prints which program connects or disconnects over TCP, and over UDP (no connection) who sends and when it goes quiet; the header gives the Rocrail settings for UDP. New in `Cs2Gateway`: `clientAddress()`, `udpPeer()`, `udpActive()`; `printStatus()` shows the last UDP sender.
