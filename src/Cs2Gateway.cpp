@@ -86,6 +86,23 @@ void Cs2Gateway::fromNetwork(const uint8_t *packet, size_t size, int8_t client)
   uint8_t copy[PACKET];
   memcpy(copy, packet, PACKET);
   sendToNetwork(copy, client);
+
+  // A program looks for its Central Station: the answer of a CS2 GUI (UID 0,
+  // version 0, type 0xFFFF), to every program, as on the network of a CS2.
+  if (mAnswerPingAsCs2 && message.command == Marklin::Cmd::Ping && !message.response)
+  {
+    TrackMessage answer;
+    answer.clear();
+    answer.command = Marklin::Cmd::Ping;
+    answer.response = true;
+    answer.hash = mCtrl.getHash();
+    answer.length = 8;
+    answer.data[6] = Marklin::Device::CS2Master >> 8;
+    answer.data[7] = Marklin::Device::CS2Master & 0xFF;
+    uint8_t ping[PACKET];
+    answer.toCs2Packet(ping);
+    sendToNetwork(ping, -1);
+  }
 }
 
 void Cs2Gateway::service()

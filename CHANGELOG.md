@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Changed
+- `Cs2Gateway` answers the pings of the programs as the GUI of a CS2 (UID 0, type 0xFFFF, `setAnswerPingAsCs2()`, on by default): iTrain ("Märklin Central Station 2/3") hung up one second after connecting without that answer; with it, it starts (GO, accessories, locos). Tested with iTrain on a sniffer.
 - Example `06.Tools/Cs2Gateway` renamed `06.Tools/TCP-CAN_Gateway` (the class `Cs2Gateway` keeps its name). It prints which program connects or disconnects over TCP, and over UDP (no connection) who sends and when it goes quiet; the header gives the Rocrail settings for UDP. New in `Cs2Gateway`: `clientAddress()`, `udpPeer()`, `udpActive()`; `printStatus()` shows the last UDP sender.
 - Example `06.Tools/Monitor`: `WAKE_L88 = true` (default) wakes up a Link S88 asleep in its bootloader (`LinkS88` class), so that it sends its contacts with only an MS2 on the bus (the MS2 wakes up the Gleisbox, not the L88); its only frames on the bus. Answers to the bootloader query printed with version and device type; 0x11 named "leave the bootloader". New column: the sender of each frame (MS2, Gleisbox, L88, CS2/CS3…), found from its hash once it answered a ping. `SHOW_PINGS = false` hides the pings and their answers.
 

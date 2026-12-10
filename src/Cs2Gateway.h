@@ -73,6 +73,14 @@ public:
    */
   bool begin(bool udp = true);
 
+  /**
+   * Answers the pings of the programs as the GUI of a CS2 does (type
+   * Marklin::Device::CS2Master, 0xFFFF), on top of the devices of the bus.
+   * iTrain ("Märklin Central Station 2/3") hangs up after one second
+   * without that answer. On by default.
+   */
+  void setAnswerPingAsCs2(bool on) { mAnswerPingAsCs2 = on; }
+
   /** UDP destination (default: broadcast address of the network). */
   void setUdpTarget(IPAddress ip) { mUdpTarget = ip; mUdpTargetSet = true; }
 
@@ -123,6 +131,7 @@ private:
   uint8_t mBufLen[MAX_CLIENTS] = {};
   WiFiUDP mUdp;
   bool mUdpOn = false;
+  bool mAnswerPingAsCs2 = true;
   bool mUdpTargetSet = false;
   IPAddress mUdpTarget;
   IPAddress mUdpPeer;
