@@ -28,7 +28,10 @@
  * est sur le bus (MS2, Link S88...) sans Central Station.
  *
  * Rocrail : centrale « MBUS », type TCP, adresse de l'ESP32 (affichée au
- * démarrage), port 15731. iTrain : « Märklin CS2/CS3 », même adresse.
+ * démarrage), port 15731. iTrain : « Märklin Central Station 2/3 », même
+ * adresse, port 15731 (tapez l'adresse : le bouton « Trouver » ne la trouve
+ * pas). La passerelle répond aux pings comme l'interface d'une CS2 (type
+ * 0xFFFF), sans quoi iTrain raccroche au bout d'une seconde.
  * Rocrail en UDP : type UDP, Hostname = adresse de l'ESP32 (pas l'adresse
  * de diffusion), port 15731, second champ 15730 (port d'écoute de Rocrail).
  * Le pare-feu du PC doit laisser entrer l'UDP sur le port 15730.
@@ -50,7 +53,10 @@
  * without a Central Station.
  *
  * Rocrail: command station "MBUS", type TCP, address of the ESP32 (printed
- * at start-up), port 15731. iTrain: "Märklin CS2/CS3", same address.
+ * at start-up), port 15731. iTrain: "Märklin Central Station 2/3", same
+ * address, port 15731 (type the address: "Find" does not find it). The
+ * gateway answers the pings as the GUI of a CS2 (type 0xFFFF), else iTrain
+ * hangs up after one second.
  * Rocrail over UDP: type UDP, Hostname = address of the ESP32 (not the
  * broadcast address), port 15731, second field 15730 (Rocrail's listening
  * port). The firewall of the PC must let UDP in on port 15730.
