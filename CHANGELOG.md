@@ -3,7 +3,7 @@
 ## Unreleased
 
 ### Added
-- `Cs2Gateway::setLocoList()`: the gateway answers the request of the file "loks" (command 0x20) as a CS2, with the file lokomotive.cs2 in a config data stream (0x21, zlib with stored blocks, CRC-CCITT), to the program that asked only. iTrain asks for it at start-up; without it, iTrain sends the address of an mfx loco as its Loc-ID (0x0005 instead of 0x4000 + SID). Locos mfx (SID, UID), MM2 and DCC. The example `TCP-CAN_Gateway` has a table `LOCOS`. Not tested with iTrain yet.
+- `Cs2Gateway::setLocoList()`: the gateway answers the request of the file "loks" (command 0x20) as a CS2, with the file lokomotive.cs2 in a config data stream (0x21, zlib with stored blocks, CRC-CCITT), to the program that asked only. iTrain asks for it at start-up; without it, iTrain sends the address of an mfx loco as its Loc-ID (0x0005 instead of 0x4000 + SID). Locos mfx (SID, UID), MM2 and DCC. The example `TCP-CAN_Gateway` has a table `LOCOS`. Tested with iTrain: it creates the loco (name, mfx, UID) and drives it with the Loc-ID 0x4000 + SID. The SID must be the one given by the MS2 (read on the bus when the MS2 drives the loco).
 
 ### Changed
 - `Cs2Gateway` answers the pings of the programs as the GUI of a CS2 (UID 0, type 0xFFFF, `setAnswerPingAsCs2()`, on by default): iTrain ("Märklin Central Station 2/3") hung up one second after connecting without that answer; with it, it starts (GO, accessories, locos). Tested with iTrain on a sniffer.

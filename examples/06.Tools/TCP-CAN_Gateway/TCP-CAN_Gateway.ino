@@ -102,15 +102,19 @@ constexpr uint32_t WIFI_WAIT_MS = 15000;
 
 // FR : locos données aux programmes (fichier « loks »). mfx : SID et UID du
 //      décodeur (le SID se lit sur le bus : la MS2 pilote la loco par le
-//      Loc-ID 0x4000 + SID ; ex. 0x7C05 -> SID 0x3C05). MM2, DCC : adresse.
+//      Loc-ID 0x4000 + SID ; ex. 0x4005 -> SID 5). Le SID est donné par la MS2 :
+//      s'il change (nouvelle inscription), relevez-le et corrigez ici.
+//      MM2, DCC : adresse.
 //      Tableau vide : la demande va au bus, sans réponse de la passerelle.
 // EN : locos given to the programs (file "loks"). mfx: SID and UID of the
 //      decoder (the SID can be read on the bus: the MS2 drives the loco with
-//      the Loc-ID 0x4000 + SID; e.g. 0x7C05 -> SID 0x3C05). MM2, DCC: address.
+//      the Loc-ID 0x4000 + SID; e.g. 0x4005 -> SID 5). The SID is given by the
+//      MS2: if it changes (new registration), read it again and fix it here.
+//      MM2, DCC: address.
 //      Empty table: the request goes to the bus, no answer from the gateway.
 const Cs2Gateway::Loco LOCOS[] = {
   // name         address  protocol                            mfx UID
-  {"241 A 004",   0x3C05,  Cs2Gateway::LocoProtocol::Mfx,      0x73E92A0F},
+  {"241 A 004",   0x0005,  Cs2Gateway::LocoProtocol::Mfx,      0x73E92A0F},
   // {"BR 89",    3,       Cs2Gateway::LocoProtocol::MM2,      0},
   // {"V 100",    1234,    Cs2Gateway::LocoProtocol::DCC,      0},
 };
