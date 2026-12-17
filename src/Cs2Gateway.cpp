@@ -17,6 +17,9 @@
 #if defined(ARDUINO_ARCH_ESP32)
 
 #include "Cs2Gateway.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 bool Cs2Gateway::begin(bool udp)
 {
@@ -63,6 +66,163 @@ void Cs2Gateway::sendToNetwork(const uint8_t packet[PACKET], int8_t exceptClient
   }
 }
 
+// To one program: TCP client index, or -2 for UDP
+void Cs2Gateway::sendToClient(const uint8_t packet[PACKET], int8_t client)
+{
+  if (client >= 0 && client < MAX_CLIENTS && mClients[client].connected())
+    mClients[client].write(packet, PACKET);
+  else if (client == -2 && mUdpOn)
+  {
+    mUdp.beginPacket(mUdpTarget, PORT_SEND);
+    mUdp.write(packet, PACKET);
+    mUdp.endPacket();
+  }
+}
+
+// CRC-CCITT of the config data stream (polynomial 0x1021, start 0xFFFF)
+static uint16_t crcCcitt(const uint8_t *data, size_t n)
+{
+  uint16_t crc = 0xFFFF;
+  for (size_t i = 0; i < n; i++)
+  {
+    crc ^= static_cast<uint16_t>(data[i]) << 8;
+    for (uint8_t b = 0; b < 8; b++)
+      crc = (crc & 0x8000) ? static_cast<uint16_t>((crc << 1) ^ 0x1021) : static_cast<uint16_t>(crc << 1);
+  }
+  return crc;
+}
+
+static uint32_t adler32(const uint8_t *data, size_t n)
+{
+  uint32_t a = 1, b = 0;
+  for (size_t i = 0; i < n; i++)
+  {
+    a = (a + data[i]) % 65521;
+    b = (b + a) % 65521;
+  }
+  return b << 16 | a;
+}
+
+/*
+ Answer to "loks", as a CS2 (and can2lan, railroad project, G. Bertelsmann):
+  - the request with the response bit;
+  - command 0x21, a frame of 6 bytes: length of the data (4 bytes, without
+    the padding) and CRC-CCITT of the padded data (2 bytes);
+  - the data in frames of 8 bytes: size of the text (4 bytes), the text in
+    the zlib format, zeros up to a multiple of 8.
+ The zlib data uses "stored" blocks (not compressed): every zlib reader
+ accepts them, no compression library needed.
+*/
+void Cs2Gateway::sendLocoList(const TrackMessage &request, int8_t client)
+{
+  uint8_t packet[PACKET];
+  TrackMessage echo = request;
+  echo.response = true;
+  echo.toCs2Packet(packet);
+  sendToClient(packet, client);
+
+  // Text of lokomotive.cs2
+  const size_t room = 80 + static_cast<size_t>(mLocoCount) * 200;
+  char *text = static_cast<char *>(malloc(room));
+  if (text == nullptr)
+    return;
+  size_t len = snprintf(text, room, "[lokomotive]\nversion\n .major=0\n .minor=1\nsession\n .id=1\n");
+  for (uint8_t i = 0; i < mLocoCount && len < room; i++)
+  {
+    const Loco &l = mLocos[i];
+    uint16_t locId = l.address;
+    const char *type = "mm2_prg";
+    if (l.protocol == LocoProtocol::Mfx)
+    {
+      locId = 0x4000 + l.address;
+      type = "mfx";
+    }
+    else if (l.protocol == LocoProtocol::DCC)
+    {
+      locId = 0xC000 + l.address;
+      type = "dcc";
+    }
+    int n = snprintf(text + len, room - len,
+                     "lokomotive\n .name=%s\n .uid=0x%x\n .adresse=0x%x\n .typ=%s\n",
+                     l.name, locId, l.address, type);
+    if (n > 0)
+      len += n;
+    if (l.protocol == LocoProtocol::Mfx && len < room)
+    {
+      n = snprintf(text + len, room - len, " .sid=0x%x\n .mfxuid=0x%lx\n", l.address,
+                   static_cast<unsigned long>(l.mfxUid));
+      if (n > 0)
+        len += n;
+    }
+  }
+  if (len >= room)
+    len = room - 1; // too long a name: cut, the CRC stays right
+
+  // Data: size of the text, zlib (header, stored blocks of 65535 bytes at most, Adler-32)
+  const size_t blocks = len == 0 ? 1 : (len + 65534) / 65535;
+  const size_t raw = 4 + 2 + blocks * 5 + len + 4;
+  const size_t padded = (raw + 7) / 8 * 8;
+  uint8_t *data = static_cast<uint8_t *>(calloc(padded, 1));
+  if (data == nullptr)
+  {
+    free(text);
+    return;
+  }
+  uint8_t *p = data;
+  *p++ = len >> 24;
+  *p++ = len >> 16;
+  *p++ = len >> 8;
+  *p++ = len;
+  *p++ = 0x78; // deflate, window 32 KB
+  *p++ = 0x01;
+  size_t done = 0;
+  do
+  {
+    const size_t n = len - done > 65535 ? 65535 : len - done;
+    *p++ = done + n == len ? 0x01 : 0x00; // last block, stored
+    *p++ = n;
+    *p++ = n >> 8;
+    *p++ = ~n;
+    *p++ = ~n >> 8;
+    memcpy(p, text + done, n);
+    p += n;
+    done += n;
+  } while (done < len);
+  const uint32_t ad = adler32(reinterpret_cast<const uint8_t *>(text), len);
+  *p++ = ad >> 24;
+  *p++ = ad >> 16;
+  *p++ = ad >> 8;
+  *p++ = ad;
+  const uint16_t crc = crcCcitt(data, padded);
+
+  TrackMessage frame;
+  frame.clear();
+  frame.command = Marklin::Cmd::ConfigDataStream;
+  frame.hash = request.hash; // as can2lan and MFX-Track-Station
+  frame.length = 6;
+  frame.data[0] = raw >> 24;
+  frame.data[1] = raw >> 16;
+  frame.data[2] = raw >> 8;
+  frame.data[3] = raw;
+  frame.data[4] = crc >> 8;
+  frame.data[5] = crc;
+  frame.toCs2Packet(packet);
+  sendToClient(packet, client);
+  frame.length = 8;
+  for (size_t i = 0; i < padded; i += 8)
+  {
+    memcpy(frame.data, data + i, 8);
+    frame.toCs2Packet(packet);
+    sendToClient(packet, client);
+    if (client == -2)
+      delay(1); // UDP: let the program read
+  }
+  mToNetwork += 2 + padded / 8;
+  mLocoListsSent++;
+  free(data);
+  free(text);
+}
+
 // Bus -> network: every frame received by the TrackController
 void Cs2Gateway::handle(const TrackMessage &message)
 {
@@ -77,7 +237,22 @@ void Cs2Gateway::handle(const TrackMessage &message)
 void Cs2Gateway::fromNetwork(const uint8_t *packet, size_t size, int8_t client)
 {
   TrackMessage message;
-  if (!message.fromCs2Packet(packet, size) || !mCtrl.forwardMessage(message))
+  if (!message.fromCs2Packet(packet, size))
+  {
+    mDropped++;
+    return;
+  }
+
+  // The file "loks" asked by a program: the gateway answers as a CS2, the
+  // request does not go to the bus.
+  if (mLocoCount > 0 && message.command == Marklin::Cmd::ConfigData && !message.response &&
+      message.length == 8 && memcmp(message.data, "loks\0\0\0\0", 8) == 0)
+  {
+    sendLocoList(message, client);
+    return;
+  }
+
+  if (!mCtrl.forwardMessage(message))
   {
     mDropped++;
     return;
